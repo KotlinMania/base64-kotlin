@@ -44,7 +44,13 @@ private class Utf8SingleCodeUnitWriter<S : StrConsumer>(
     ): Result<Int> {
         // Because we expect all input to be valid utf-8 individual bytes, we can encode any buffer
         // length
-        strConsumer.consume(buffer.decodeToString(offset, offset + length))
+        strConsumer.consume(
+            buffer.decodeToString(
+                offset,
+                offset + length,
+                throwOnInvalidSequence = true,
+            ),
+        )
         return Result.success(length)
     }
 }

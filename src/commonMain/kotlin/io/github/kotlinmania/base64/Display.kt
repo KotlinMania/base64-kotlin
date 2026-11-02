@@ -38,7 +38,7 @@ internal class FormatterSink(
     private val formatter: StringBuilder,
 ) : Sink {
     override fun writeEncodedBytes(encoded: ByteArray): Result<Unit> {
-        formatter.append(encoded.decodeToString())
+        formatter.append(encoded.decodeToString(throwOnInvalidSequence = true))
         return Result.success(Unit)
     }
 }

@@ -116,7 +116,7 @@ public interface Engine<C : Config, D : DecodeEstimate> {
 
         encodeWithPadding(input, buf, this, encodedSize)
 
-        return buf.decodeToString()
+        return buf.decodeToString(throwOnInvalidSequence = true)
     }
 
     /**
@@ -181,7 +181,16 @@ public interface Engine<C : Config, D : DecodeEstimate> {
             return Result.failure(EncodeSliceError.OutputSliceTooSmall)
         }
 
-        encodeWithPadding(input, outputBuf, this, encodedSize)
+        if (outputBuf.size == encodedSize) {
+            encodeWithPadding(input, outputBuf, this, encodedSize)
+        } else {
+            val b64Output = outputBuf.copyOfRange(0, encodedSize)
+            try {
+                encodeWithPadding(input, b64Output, this, encodedSize)
+            } finally {
+                b64Output.copyInto(outputBuf, 0, 0, encodedSize)
+            }
+        }
 
         return Result.success(encodedSize)
     }
@@ -262,24 +271,33 @@ public interface Engine<C : Config, D : DecodeEstimate> {
     public fun decodeVec(input: ByteArray, buffer: MutableList<Byte>): Result<Unit> {
         val startingOutputLen = buffer.size
         val estimate = internalDecodedLenEstimate(input.size)
+        val decodedLenEstimate = estimate.decodedLenEstimate()
 
-        val totalLenEstimate = estimate.decodedLenEstimate() + startingOutputLen
+        val totalLenEstimate = decodedLenEstimate + startingOutputLen
         if (totalLenEstimate < startingOutputLen) {
             throw IllegalStateException("Overflow when calculating output buffer length")
         }
 
-        val tempBuf = ByteArray(estimate.decodedLenEstimate())
+        // Resize destination buffer with zeros before decoding into the tail slice,
+        // matching upstream execution order so failure returns before truncation.
+        repeat(decodedLenEstimate) {
+            buffer.add(0)
+        }
 
-        return internalDecode(input, tempBuf, estimate)
-            .fold(
-                onSuccess = { dm ->
-                    for (i in 0 until dm.decodedLen) {
-                        buffer.add(tempBuf[i])
-                    }
-                    Result.success(Unit)
-                },
-                onFailure = { e ->
-                    when (e) {
+        val bufferSlice = ByteArray(decodedLenEstimate)
+        val decodeResult =
+            try {
+                internalDecode(input, bufferSlice, estimate)
+            } finally {
+                for (i in 0 until decodedLenEstimate) {
+                    buffer[startingOutputLen + i] = bufferSlice[i]
+                }
+            }
+
+        val bytesWritten =
+            decodeResult
+                .getOrElse { e ->
+                    return when (e) {
                         is DecodeSliceError.DecodeErrorVariant -> {
                             Result.failure(e.error)
                         }
@@ -292,8 +310,14 @@ public interface Engine<C : Config, D : DecodeEstimate> {
                             Result.failure(e)
                         }
                     }
-                },
-            )
+                }.decodedLen
+
+        val truncatedLen = startingOutputLen + bytesWritten
+        while (buffer.size > truncatedLen) {
+            buffer.removeAt(buffer.lastIndex)
+        }
+
+        return Result.success(Unit)
     }
 
     /**

@@ -55,9 +55,9 @@ public fun <C : Config, D : DecodeEstimate> encodeEngineSlice(
  *
  * [expectedEncodedSize] is the encoded size calculated for [input].
  *
- * [output] must be at least [expectedEncodedSize] bytes long.
+ * [output] must be of size [expectedEncodedSize].
  *
- * All bytes in the first [expectedEncodedSize] positions of [output] will be written.
+ * All bytes in [output] will be written to since it is exactly the size of the output.
  */
 internal fun <C : Config, D : DecodeEstimate> encodeWithPadding(
     input: ByteArray,
@@ -65,7 +65,7 @@ internal fun <C : Config, D : DecodeEstimate> encodeWithPadding(
     engine: Engine<C, D>,
     expectedEncodedSize: Int,
 ) {
-    check(expectedEncodedSize <= output.size)
+    check(expectedEncodedSize == output.size)
 
     val b64BytesWritten = engine.internalEncode(input, output)
 

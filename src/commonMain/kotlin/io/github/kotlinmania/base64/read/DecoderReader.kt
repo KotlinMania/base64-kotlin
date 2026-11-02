@@ -58,42 +58,39 @@ public class DecoderReader<C : Config, D : DecodeEstimate, R : ByteReader>(
         length: Int,
     ): Result<Int> {
         val b64ToDecode = b64Buffer.copyOfRange(b64Offset, b64Offset + b64LenToDecode)
-        val target =
+        val estimate = engine.internalDecodedLenEstimate(b64LenToDecode)
+        val decodeResult =
             if (offset == 0 && length == buffer.size) {
-                buffer
+                engine.internalDecode(b64ToDecode, buffer, estimate)
             } else {
-                ByteArray(length)
+                val target = buffer.copyOfRange(offset, offset + length)
+                try {
+                    engine.internalDecode(b64ToDecode, target, estimate)
+                } finally {
+                    target.copyInto(buffer, offset, 0, length)
+                }
             }
 
         val decodeMetadata =
-            engine
-                .internalDecode(
-                    b64ToDecode,
-                    target,
-                    engine.internalDecodedLenEstimate(b64LenToDecode),
-                ).getOrElse { error ->
-                    val decodeError =
-                        when (error) {
-                            is DecodeSliceError.DecodeErrorVariant -> {
-                                adjustDecodeError(error.error)
-                            }
-
-                            DecodeSliceError.OutputSliceTooSmall -> {
-                                throw IllegalStateException("buffer is sized correctly")
-                            }
-
-                            else -> {
-                                error
-                            }
+            decodeResult.getOrElse { error ->
+                val decodeError =
+                    when (error) {
+                        is DecodeSliceError.DecodeErrorVariant -> {
+                            adjustDecodeError(error.error)
                         }
-                    return Result.failure(
-                        StreamError(StreamErrorKind.InvalidData, decodeError.toString(), decodeError),
-                    )
-                }
 
-        if ((offset != 0 || length != buffer.size) && decodeMetadata.decodedLen > 0) {
-            target.copyInto(buffer, offset, 0, decodeMetadata.decodedLen)
-        }
+                        DecodeSliceError.OutputSliceTooSmall -> {
+                            throw IllegalStateException("buffer is sized correctly")
+                        }
+
+                        else -> {
+                            error
+                        }
+                    }
+                return Result.failure(
+                    StreamError(StreamErrorKind.InvalidData, decodeError.toString(), decodeError),
+                )
+            }
 
         val previousPaddingOffset = paddingOffset
         if (previousPaddingOffset != null && decodeMetadata.decodedLen > 0) {

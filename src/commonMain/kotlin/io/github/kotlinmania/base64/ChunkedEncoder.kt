@@ -51,7 +51,7 @@ internal class StringSink(
     private val string: StringBuilder,
 ) : Sink {
     override fun writeEncodedBytes(encoded: ByteArray): Result<Unit> {
-        string.append(encoded.decodeToString())
+        string.append(encoded.decodeToString(throwOnInvalidSequence = true))
 
         return Result.success(Unit)
     }

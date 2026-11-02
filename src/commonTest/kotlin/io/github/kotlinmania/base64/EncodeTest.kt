@@ -253,7 +253,9 @@ class EncodeTest {
 
             val origOutputBuf = output.copyOf()
 
-            encodeWithPadding(input.toByteArray(), output, engine, encodedSize)
+            val b64Output = output.copyOfRange(0, encodedSize)
+            encodeWithPadding(input.toByteArray(), b64Output, engine, encodedSize)
+            b64Output.copyInto(output, 0, 0, encodedSize)
 
             // make sure the part beyond b64 is the same garbage it was before
             assertContentEquals(

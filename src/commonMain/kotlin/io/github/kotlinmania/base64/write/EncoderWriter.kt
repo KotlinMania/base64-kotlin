@@ -237,18 +237,27 @@ public class EncoderWriter<C : Config, D : DecodeEstimate, W : ByteWriter>(
     }
 
     /**
-     * Unwraps this [EncoderWriter], returning the base writer it writes base64 encoded output
-     * to.
+     * Unwraps this [EncoderWriter], detaching and returning the base writer it writes base64
+     * encoded output to.
      *
      * Normally this method should not be needed, since [finish] returns the inner writer if
      * it completes successfully. That will also ensure all data has been flushed, which the
      * [intoInner] function does *not* do.
      *
-     * Calling this method after [finish] has completed successfully will throw an [IllegalStateException],
-     * since the writer has already been returned.
+     * Calling this method detaches the inner writer without flushing buffered data. Calling
+     * [intoInner], [finish], [write], or [flush] afterward (or calling [intoInner] after [finish]
+     * has completed successfully) will throw an [IllegalStateException], since the writer has
+     * already been returned, while [close] becomes a no-op.
+     *
+     * This method may be useful if the writer implements additional APIs beyond [ByteWriter]. Note
+     * that the inner writer might be in an error state or have an incomplete base64 string written
+     * to it.
      */
-    public fun intoInner(): W =
-        delegate ?: throw IllegalStateException("Encoder has already had finish() called")
+    public fun intoInner(): W {
+        val writer = delegate ?: throw IllegalStateException("Encoder has already had finish() called")
+        delegate = null
+        return writer
+    }
 
     public fun close(): Result<Unit> = writeFinalLeftovers()
 
