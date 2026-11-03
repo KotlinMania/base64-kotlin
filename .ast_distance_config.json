@@ -6,7 +6,7 @@
     "lang": "rust"
   },
   "target": {
-    "path": "src/commonMain/kotlin/io/github/kotlinmania/base64",
+    "path": "src/common/commonMain/kotlin/io/github/kotlinmania/base64",
     "lang": "kotlin"
   },
   "checks": {

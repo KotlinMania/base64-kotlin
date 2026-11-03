@@ -15,6 +15,7 @@ strum = "0.2.0"
 clap = "0.1.2"
 
 [plugins]
+android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "androidKmp" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 android-kmp = { id = "com.android.kotlin.multiplatform.library", version.ref = "androidKmp" }
@@ -38,9 +39,6 @@ clap-kotlin = { module = "io.github.kotlinmania:clap-kotlin", version.ref = "cla
 [bundles]
 base64-commonMain = [
   "kotlinx-coroutines-core",
-  "kotlinx-serialization-core",
-  "kotlinx-serialization-json",
-  "kotlinx-datetime",
   "collections-immutable",
 ]
 base64-commonTest = [
@@ -49,4 +47,3 @@ base64-commonTest = [
   "strum-kotlin",
   "clap-kotlin",
 ]
-
