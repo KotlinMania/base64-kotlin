@@ -186,14 +186,18 @@ struct Base64ExportTests {
         let vecOutcome = prelude.BASE64_STANDARD.decodeVec(input: exactEncodeOut, buffer: vec)
         #expect(vecOutcome.isSuccess)
         #expect(vec.size == 3)
-        #expect(vec.get(index: 0) == 0x7F)
-        #expect(vec.get(index: 1) == 102)
-        #expect(vec.get(index: 2) == 111)
+        #expect(vec[0] == 0x7F)
+        #expect(vec[1] == 102)
+        #expect(vec[2] == 111)
+        #expect(vec.toList() == [0x7F, 102, 111])
 
-        let display = Base64.Base64Display.Companion.shared.new(bytes: rawInput, engine: prelude.BASE64_STANDARD)
+        let display = Base64.Base64Display.Companion.shared.forGeneralPurpose(
+            bytes: rawInput,
+            engine: prelude.BASE64_STANDARD
+        )
         #expect(display.toString() == "Zm8=")
 
-        let reader = read.DecoderReader.Companion.shared.new(
+        let reader = read.DecoderReader.Companion.shared.forGeneralPurpose(
             reader: io.ByteArrayReader(bytes: exactEncodeOut),
             engine: prelude.BASE64_STANDARD
         )
@@ -203,6 +207,15 @@ struct Base64ExportTests {
         #expect(readRes.value == 2)
         #expect(streamDecoded._get(index: 0) == 102)
         #expect(streamDecoded._get(index: 1) == 111)
+
+        let stringWriter = write.EncoderStringWriter.Companion.shared.forGeneralPurpose(
+            engine: prelude.BASE64_STANDARD
+        )
+        let writeRes = stringWriter.write(buffer: rawInput, offset: 0, length: 2)
+        #expect(writeRes.isSuccess)
+        #expect(writeRes.value == 2)
+        let consumer = try #require(stringWriter.intoInner() as? write.StringBuilderConsumer)
+        #expect(consumer.intoString() == "Zm8=")
     }
 
     private func makeByteArray(_ bytes: [Int8]) -> kotlin.ByteArray {

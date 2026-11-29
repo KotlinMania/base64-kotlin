@@ -1,5 +1,11 @@
 package io.github.kotlinmania.base64.engine.generalpurpose
 
+import io.github.kotlinmania.base64.ByteVec
+import io.github.kotlinmania.base64.DecodeBytesResult
+import io.github.kotlinmania.base64.DecodeCountResult
+import io.github.kotlinmania.base64.DecodeSliceResult
+import io.github.kotlinmania.base64.DecodeVecResult
+import io.github.kotlinmania.base64.EncodeSliceResult
 import io.github.kotlinmania.base64.alphabet.Alphabet
 import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeMetadataResult
@@ -146,6 +152,37 @@ public class GeneralPurpose private constructor(
         )
 
     override fun config(): GeneralPurposeConfig = config
+
+    override fun encode(input: ByteArray): String = super.encode(input)
+
+    override fun encodeString(
+        input: ByteArray,
+        outputBuf: StringBuilder,
+    ) {
+        super.encodeString(input, outputBuf)
+    }
+
+    override fun encodeSlice(
+        input: ByteArray,
+        outputBuf: ByteArray,
+    ): EncodeSliceResult = super.encodeSlice(input, outputBuf)
+
+    override fun decode(input: ByteArray): DecodeBytesResult = super.decode(input)
+
+    override fun decodeVec(
+        input: ByteArray,
+        buffer: ByteVec,
+    ): DecodeVecResult = super.decodeVec(input, buffer)
+
+    override fun decodeSlice(
+        input: ByteArray,
+        output: ByteArray,
+    ): DecodeSliceResult = super.decodeSlice(input, output)
+
+    override fun decodeSliceUnchecked(
+        input: ByteArray,
+        output: ByteArray,
+    ): DecodeCountResult = super.decodeSliceUnchecked(input, output)
 
     public fun clone(): GeneralPurpose =
         GeneralPurpose(

@@ -4,6 +4,9 @@ package io.github.kotlinmania.base64
 import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeEstimate
 import io.github.kotlinmania.base64.engine.Engine
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurpose
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeConfig
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeEstimate
 import io.github.kotlinmania.rustlang.core.fmt.Error as FmtError
 
 /** Outcome of formatting a [Base64Display] into a [StringBuilder]. */
@@ -76,6 +79,11 @@ public class Base64Display<C : Config, D : DecodeEstimate>(
             bytes: ByteArray,
             engine: Engine<C, D>,
         ): Base64Display<C, D> = Base64Display(bytes, engine)
+
+        public fun forGeneralPurpose(
+            bytes: ByteArray,
+            engine: GeneralPurpose,
+        ): Base64Display<GeneralPurposeConfig, GeneralPurposeEstimate> = Base64Display(bytes, engine)
     }
 }
 

@@ -7,6 +7,9 @@ import io.github.kotlinmania.base64.PAD_BYTE
 import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeEstimate
 import io.github.kotlinmania.base64.engine.Engine
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurpose
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeConfig
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeEstimate
 import io.github.kotlinmania.base64.io.ByteReader
 import io.github.kotlinmania.base64.io.StreamError
 import io.github.kotlinmania.base64.io.StreamErrorKind
@@ -222,5 +225,12 @@ public class DecoderReader<C : Config, D : DecodeEstimate, R : ByteReader>(
             reader: R,
             engine: Engine<C, D>,
         ): DecoderReader<C, D, R> = DecoderReader(reader, engine)
+
+        /** Create a decoder backed by a [GeneralPurpose] engine. */
+        public fun forGeneralPurpose(
+            reader: ByteReader,
+            engine: GeneralPurpose,
+        ): DecoderReader<GeneralPurposeConfig, GeneralPurposeEstimate, ByteReader> =
+            DecoderReader(reader, engine)
     }
 }

@@ -4,6 +4,9 @@ package io.github.kotlinmania.base64.write
 import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeEstimate
 import io.github.kotlinmania.base64.engine.Engine
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurpose
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeConfig
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeEstimate
 import io.github.kotlinmania.base64.io.ByteWriter
 import io.github.kotlinmania.base64.io.StreamIoCountResult
 import io.github.kotlinmania.base64.io.StreamIoUnitResult
@@ -113,5 +116,11 @@ public class EncoderStringWriter<C : Config, D : DecodeEstimate, S : StrConsumer
                     engine,
                 ),
             )
+
+        /** Create an [EncoderStringWriter] backed by a [GeneralPurpose] engine. */
+        public fun forGeneralPurpose(
+            engine: GeneralPurpose,
+        ): EncoderStringWriter<GeneralPurposeConfig, GeneralPurposeEstimate, StringBuilderConsumer> =
+            new(engine)
     }
 }

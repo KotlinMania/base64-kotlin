@@ -5,6 +5,9 @@ import io.github.kotlinmania.base64.Base64Exception
 import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeEstimate
 import io.github.kotlinmania.base64.engine.Engine
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurpose
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeConfig
+import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeEstimate
 import io.github.kotlinmania.base64.io.ByteWriter
 import io.github.kotlinmania.base64.io.StreamError
 import io.github.kotlinmania.base64.io.StreamErrorKind
@@ -377,5 +380,12 @@ public class EncoderWriter<C : Config, D : DecodeEstimate, W : ByteWriter>(
             delegate: W,
             engine: Engine<C, D>,
         ): EncoderWriter<C, D, W> = EncoderWriter(delegate, engine)
+
+        /** Create a new encoder backed by a [GeneralPurpose] engine. */
+        public fun forGeneralPurpose(
+            delegate: ByteWriter,
+            engine: GeneralPurpose,
+        ): EncoderWriter<GeneralPurposeConfig, GeneralPurposeEstimate, ByteWriter> =
+            EncoderWriter(delegate, engine)
     }
 }
