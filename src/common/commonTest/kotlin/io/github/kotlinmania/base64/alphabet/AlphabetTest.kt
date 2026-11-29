@@ -1,4 +1,4 @@
-// port-lint: source alphabet.rs
+// port-lint: tests alphabet.rs
 package io.github.kotlinmania.base64.alphabet
 
 import kotlin.test.Test
@@ -88,5 +88,7 @@ class AlphabetTest {
         val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
         val a = Alphabet.tryFrom(alphabet).getOrThrow()
         assertEquals(alphabet, a.asString())
+        assertEquals(a, a.clone())
+        assertEquals("Alphabet { symbols: $alphabet }", a.toString())
     }
 }

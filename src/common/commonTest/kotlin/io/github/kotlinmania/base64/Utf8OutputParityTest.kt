@@ -2,10 +2,11 @@ package io.github.kotlinmania.base64
 
 import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeEstimate
-import io.github.kotlinmania.base64.engine.DecodeMetadata
+import io.github.kotlinmania.base64.engine.DecodeMetadataResult
 import io.github.kotlinmania.base64.engine.Engine
 import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
 import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD_NO_PAD
+import io.github.kotlinmania.base64.io.StreamIoCountResult
 import io.github.kotlinmania.base64.write.EncoderStringWriter
 import io.github.kotlinmania.base64.write.StrConsumer
 import kotlin.test.Test
@@ -160,7 +161,7 @@ class Utf8OutputParityTest {
             }
 
         val writer = EncoderStringWriter.fromConsumer(consumer, secondTripleInvalid)
-        assertEquals(Result.success(3), writer.write(byteArrayOf(1, 2, 3), 0, 3))
+        assertEquals(StreamIoCountResult.ok(3), writer.write(byteArrayOf(1, 2, 3), 0, 3))
         assertEquals(listOf("ABCD"), consumed)
 
         assertFailsWith<CharacterCodingException> {
@@ -187,7 +188,7 @@ class Utf8OutputParityTest {
             )
 
         // 1-byte write buffers in extraInput without invoking delegate writer until intoInner()
-        assertEquals(Result.success(1), leftoverWriter.write(byteArrayOf(0x2A), 0, 1))
+        assertEquals(StreamIoCountResult.ok(1), leftoverWriter.write(byteArrayOf(0x2A), 0, 1))
         assertEquals(emptyList(), leftoverConsumed)
 
         assertFailsWith<CharacterCodingException> {
@@ -277,7 +278,7 @@ class Utf8OutputParityTest {
         assertEquals("p:$expected", stringBuf.toString())
 
         val fmtBuf = StringBuilder("d:")
-        assertEquals(Result.success(Unit), Base64Display.new(input, engine).fmt(fmtBuf))
+        assertEquals(FormatResult.ok(), Base64Display.new(input, engine).fmt(fmtBuf))
         assertEquals("d:$expected", fmtBuf.toString())
         assertEquals(expected, Base64Display.new(input, engine).toString())
 
@@ -323,7 +324,7 @@ class Utf8OutputParityTest {
             input: ByteArray,
             output: ByteArray,
             decodeEstimate: StubEstimate,
-        ): Result<DecodeMetadata> = error("unused in UTF-8 output tests")
+        ): DecodeMetadataResult = error("unused in UTF-8 output tests")
 
         override fun config(): Config = cfg
     }

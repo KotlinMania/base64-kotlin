@@ -10,6 +10,8 @@ import io.github.kotlinmania.base64.io.ByteWriter
 import io.github.kotlinmania.base64.io.MutableByteArrayWriter
 import io.github.kotlinmania.base64.io.StreamError
 import io.github.kotlinmania.base64.io.StreamErrorKind
+import io.github.kotlinmania.base64.io.StreamIoCountResult
+import io.github.kotlinmania.base64.io.StreamIoUnitResult
 import io.github.kotlinmania.base64.randomEngine
 import io.github.kotlinmania.base64.writeAll
 import io.github.kotlinmania.rand.Rng
@@ -246,8 +248,8 @@ class EncoderWriterTest {
                 val result = streamEncoder.finish()
                 if (result.isSuccess) break
                 val error = result.exceptionOrNull()
-                if (error !is StreamError || error.kind != StreamErrorKind.Interrupted) {
-                    throw error ?: AssertionError("unknown failure")
+                if (error == null || error.kind != StreamErrorKind.Interrupted) {
+                    throw AssertionError(error?.toString() ?: "unknown failure")
                 }
             }
 
@@ -280,8 +282,8 @@ class EncoderWriterTest {
                     bytesConsumed += result.getOrThrow()
                 } else {
                     val error = result.exceptionOrNull()
-                    if (error !is StreamError || error.kind != StreamErrorKind.Interrupted) {
-                        throw error ?: AssertionError("unknown failure")
+                    if (error == null || error.kind != StreamErrorKind.Interrupted) {
+                        throw AssertionError(error?.toString() ?: "unknown failure")
                     }
                 }
             }
@@ -295,7 +297,7 @@ class EncoderWriterTest {
     private fun retryInterruptedWriteAll(
         writer: ByteWriter,
         buffer: ByteArray,
-    ): Result<Unit> {
+    ): StreamIoUnitResult {
         var bytesConsumed = 0
         while (bytesConsumed < buffer.size) {
             val result = writer.write(buffer, bytesConsumed, buffer.size - bytesConsumed)
@@ -303,13 +305,15 @@ class EncoderWriterTest {
                 bytesConsumed += result.getOrThrow()
             } else {
                 val error = result.exceptionOrNull()
-                if (error is StreamError && error.kind == StreamErrorKind.Interrupted) {
+                if (error != null && error.kind == StreamErrorKind.Interrupted) {
                     continue
                 }
-                return Result.failure(error ?: IllegalStateException("unknown failure"))
+                return StreamIoUnitResult.failure(
+                    error ?: StreamError(StreamErrorKind.Other, "unknown failure"),
+                )
             }
         }
-        return Result.success(Unit)
+        return StreamIoUnitResult.ok()
     }
 
     private fun doEncodeRandomConfigMatchesNormalEncode(maxInputLen: Int) {
@@ -349,16 +353,16 @@ class EncoderWriterTest {
             buffer: ByteArray,
             offset: Int,
             length: Int,
-        ): Result<Int> {
+        ): StreamIoCountResult {
             if (rng.randomBool(fraction)) {
-                return Result.failure(interrupted())
+                return StreamIoCountResult.failure(interrupted())
             }
             return writer.write(buffer, offset, length)
         }
 
-        override fun flush(): Result<Unit> {
+        override fun flush(): StreamIoUnitResult {
             if (rng.randomBool(fraction)) {
-                return Result.failure(interrupted())
+                return StreamIoUnitResult.failure(interrupted())
             }
             return writer.flush()
         }
@@ -374,9 +378,9 @@ class EncoderWriterTest {
             buffer: ByteArray,
             offset: Int,
             length: Int,
-        ): Result<Int> {
+        ): StreamIoCountResult {
             if (rng.randomBool(1.0 - noInterruptFraction)) {
-                return Result.failure(interrupted())
+                return StreamIoCountResult.failure(interrupted())
             }
 
             return if (rng.randomBool(fullInputFraction) || length <= 1) {
@@ -386,7 +390,7 @@ class EncoderWriterTest {
             }
         }
 
-        override fun flush(): Result<Unit> = writer.flush()
+        override fun flush(): StreamIoUnitResult = writer.flush()
     }
 
     private companion object {

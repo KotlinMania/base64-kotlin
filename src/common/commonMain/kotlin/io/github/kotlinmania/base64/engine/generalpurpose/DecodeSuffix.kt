@@ -5,6 +5,7 @@ import io.github.kotlinmania.base64.DecodeError
 import io.github.kotlinmania.base64.DecodeSliceError
 import io.github.kotlinmania.base64.PAD_BYTE
 import io.github.kotlinmania.base64.engine.DecodeMetadata
+import io.github.kotlinmania.base64.engine.DecodeMetadataResult
 import io.github.kotlinmania.base64.engine.DecodePaddingMode
 
 internal fun decodeSuffix(
@@ -15,7 +16,7 @@ internal fun decodeSuffix(
     decodeTable: IntArray,
     decodeAllowTrailingBits: Boolean,
     paddingMode: DecodePaddingMode,
-): Result<DecodeMetadata> {
+): DecodeMetadataResult {
     var writeIndex = outputIndex
     var morselsInLeftover = 0
     var paddingBytesCount = 0
@@ -29,7 +30,7 @@ internal fun decodeSuffix(
 
         if (byte == PAD_BYTE) {
             if (leftoverIndex < 2) {
-                return Result.failure(
+                return DecodeMetadataResult.failure(
                     DecodeSliceError.fromDecodeError(
                         DecodeError.InvalidByte(inputIndex + leftoverIndex, byte),
                     ),
@@ -45,7 +46,7 @@ internal fun decodeSuffix(
         }
 
         if (paddingBytesCount > 0) {
-            return Result.failure(
+            return DecodeMetadataResult.failure(
                 DecodeSliceError.fromDecodeError(
                     DecodeError.InvalidByte(inputIndex + firstPaddingOffset, PAD_BYTE),
                 ),
@@ -55,7 +56,7 @@ internal fun decodeSuffix(
         lastSymbol = byte
         val morsel = decodeTable[byte.unsigned()]
         if (morsel == INVALID_VALUE) {
-            return Result.failure(
+            return DecodeMetadataResult.failure(
                 DecodeSliceError.fromDecodeError(
                     DecodeError.InvalidByte(inputIndex + leftoverIndex, byte),
                 ),
@@ -68,7 +69,7 @@ internal fun decodeSuffix(
     }
 
     if (input.isNotEmpty() && morselsInLeftover < 2) {
-        return Result.failure(
+        return DecodeMetadataResult.failure(
             DecodeSliceError.fromDecodeError(DecodeError.InvalidLength(inputIndex + morselsInLeftover)),
         )
     }
@@ -79,13 +80,13 @@ internal fun decodeSuffix(
 
         DecodePaddingMode.RequireCanonical -> {
             if ((paddingBytesCount + morselsInLeftover) % 4 != 0) {
-                return Result.failure(DecodeSliceError.fromDecodeError(DecodeError.InvalidPadding))
+                return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(DecodeError.InvalidPadding))
             }
         }
 
         DecodePaddingMode.RequireNone -> {
             if (paddingBytesCount > 0) {
-                return Result.failure(DecodeSliceError.fromDecodeError(DecodeError.InvalidPadding))
+                return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(DecodeError.InvalidPadding))
             }
         }
     }
@@ -99,7 +100,7 @@ internal fun decodeSuffix(
 
     val mask = -1 ushr (leftoverBytesToAppend * 8)
     if (!decodeAllowTrailingBits && (leftoverNum and mask) != 0) {
-        return Result.failure(
+        return DecodeMetadataResult.failure(
             DecodeSliceError.fromDecodeError(
                 DecodeError.InvalidLastSymbol(inputIndex + morselsInLeftover - 1, lastSymbol),
             ),
@@ -108,14 +109,14 @@ internal fun decodeSuffix(
 
     repeat(leftoverBytesToAppend) {
         if (writeIndex >= output.size) {
-            return Result.failure(DecodeSliceError.OutputSliceTooSmall)
+            return DecodeMetadataResult.failure(DecodeSliceError.OutputSliceTooSmall)
         }
         output[writeIndex] = (leftoverNum ushr 24).toByte()
         leftoverNum = leftoverNum shl 8
         writeIndex += 1
     }
 
-    return Result.success(
+    return DecodeMetadataResult.ok(
         DecodeMetadata.new(
             decodedBytes = writeIndex,
             paddingIndex = if (paddingBytesCount > 0) inputIndex + firstPaddingOffset else null,

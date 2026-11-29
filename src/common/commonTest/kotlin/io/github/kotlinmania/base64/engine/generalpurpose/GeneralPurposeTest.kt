@@ -1,4 +1,4 @@
-// port-lint: source engine/general_purpose/decode.rs
+// port-lint: tests engine/general_purpose/decode.rs
 package io.github.kotlinmania.base64.engine.generalpurpose
 
 import io.github.kotlinmania.base64.DecodeError

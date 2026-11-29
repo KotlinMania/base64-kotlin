@@ -5,10 +5,10 @@ Based on AST analysis, here are the concrete next steps.
 ## Summary
 
 - **Files Present:** 12/21 (57.1%)
-- **Function parity:** 106/237 matched (target 152) — 44.7%
-- **Class/type parity:** 22/39 matched (target 42) — 56.4%
-- **Combined symbol parity:** 128/276 matched (target 194) — 46.4%
-- **Average inline-code cosine:** 0.28 (function body across 12 matched files)
+- **Function parity:** 107/237 matched (target 305) — 45.1%
+- **Class/type parity:** 22/39 matched (target 52) — 56.4%
+- **Combined symbol parity:** 129/276 matched (target 357) — 46.7%
+- **Average inline-code cosine:** 0.29 (function body across 12 matched files)
 - **Average documentation cosine:** 0.55 (doc text across 12 matched files)
 - **Cheat-zeroed Files:** 0
 - **Critical Issues:** 11 files with <0.60 function similarity
@@ -34,10 +34,10 @@ Every matched file is listed below with function and type symbol parity.
 - **Target:** `base64.ChunkedEncoder`
 - **Similarity:** 0.23
 - **Dependents:** 2
-- **Priority Score:** 2041807.8
-- **Functions:** 9/12 matched
+- **Priority Score:** 2041807.6
+- **Functions:** 9/12 matched (target 21)
 - **Missing functions:** `chunked_encode_matches_normal_encode_random`, `chunked_encode_str`, `encode_to_string`
-- **Types:** 5/6 matched
+- **Types:** 5/6 matched (target 7)
 - **Missing types:** `Error`
 - **Tests:** 5/8 matched
 
@@ -67,60 +67,60 @@ Every matched file is listed below with function and type symbol parity.
 ### 4. display
 
 - **Target:** `base64.Display`
-- **Similarity:** 0.14
+- **Similarity:** 0.09
 - **Dependents:** 0
-- **Priority Score:** 21008.6
-- **Functions:** 5/6 matched (target 7)
+- **Priority Score:** 21009.1
+- **Functions:** 5/6 matched (target 16)
 - **Missing functions:** `encode_to_string`
-- **Types:** 3/4 matched
+- **Types:** 3/4 matched (target 5)
 - **Missing types:** `Error`
 - **Tests:** 2/3 matched
 
 ### 5. decode
 
 - **Target:** `base64.Decode`
-- **Similarity:** 0.32
+- **Similarity:** 0.31
 - **Dependents:** 0
-- **Priority Score:** 12106.8
-- **Functions:** 18/19 matched (target 29)
+- **Priority Score:** 12106.9
+- **Functions:** 18/19 matched (target 111)
 - **Missing functions:** `do_decode_slice_doesnt_clobber_existing_prefix_or_suffix`
-- **Types:** 2/2 matched (target 9)
+- **Types:** 2/2 matched (target 14)
 - **Missing types:** _none_
 - **Tests:** 9/10 matched
 
 ### 6. encode
 
 - **Target:** `base64.Encode`
-- **Similarity:** 0.36
+- **Similarity:** 0.39
 - **Dependents:** 0
-- **Priority Score:** 11906.4
-- **Functions:** 17/18 matched (target 31)
+- **Priority Score:** 11906.1
+- **Functions:** 17/18 matched (target 48)
 - **Missing functions:** `assert_encoded_length`
-- **Types:** 1/1 matched (target 4)
+- **Types:** 1/1 matched (target 5)
 - **Missing types:** _none_
 - **Tests:** 9/10 matched
 
 ### 7. alphabet
 
 - **Target:** `alphabet.Alphabet`
-- **Similarity:** 0.31
+- **Similarity:** 0.29
 - **Dependents:** 0
-- **Priority Score:** 11606.9
-- **Functions:** 13/13 matched (target 18)
+- **Priority Score:** 11607.1
+- **Functions:** 13/13 matched (target 40)
 - **Missing functions:** _none_
-- **Types:** 2/3 matched (target 7)
+- **Types:** 2/3 matched (target 8)
 - **Missing types:** `Error`
 - **Tests:** 8/8 matched
 
 ### 8. write.encoder
 
 - **Target:** `write.EncoderWriter`
-- **Similarity:** 0.10
+- **Similarity:** 0.15
 - **Dependents:** 0
-- **Priority Score:** 11109.0
-- **Functions:** 9/10 matched (target 11)
-- **Missing functions:** `drop`
-- **Types:** 1/1 matched
+- **Priority Score:** 1108.5
+- **Functions:** 10/10 matched (target 25)
+- **Missing functions:** _none_
+- **Types:** 1/1 matched (target 2)
 - **Missing types:** _none_
 
 ### 9. general_purpose.decode
@@ -138,9 +138,9 @@ Every matched file is listed below with function and type symbol parity.
 ### 10. read.decoder
 
 - **Target:** `read.DecoderReader`
-- **Similarity:** 0.11
+- **Similarity:** 0.15
 - **Dependents:** 0
-- **Priority Score:** 808.9
+- **Priority Score:** 808.5
 - **Functions:** 7/7 matched (target 9)
 - **Missing functions:** _none_
 - **Types:** 1/1 matched
@@ -149,9 +149,9 @@ Every matched file is listed below with function and type symbol parity.
 ### 11. general_purpose.decode_suffix
 
 - **Target:** `generalpurpose.DecodeSuffix`
-- **Similarity:** 0.31
+- **Similarity:** 0.32
 - **Dependents:** 0
-- **Priority Score:** 106.9
+- **Priority Score:** 106.8
 - **Functions:** 1/1 matched
 - **Missing functions:** _none_
 - **Types:** 0/0 matched

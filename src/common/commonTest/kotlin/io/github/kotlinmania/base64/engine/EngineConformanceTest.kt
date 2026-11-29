@@ -1,9 +1,15 @@
 // port-lint: tests engine/tests.rs
 package io.github.kotlinmania.base64.engine
 
+import io.github.kotlinmania.base64.ByteVec
+import io.github.kotlinmania.base64.DecodeBytesResult
+import io.github.kotlinmania.base64.DecodeCountResult
 import io.github.kotlinmania.base64.DecodeError
 import io.github.kotlinmania.base64.DecodeSliceError
+import io.github.kotlinmania.base64.DecodeSliceResult
+import io.github.kotlinmania.base64.DecodeVecResult
 import io.github.kotlinmania.base64.EncodeSliceError
+import io.github.kotlinmania.base64.EncodeSliceResult
 import io.github.kotlinmania.base64.PAD_BYTE
 import io.github.kotlinmania.base64.addPadding
 import io.github.kotlinmania.base64.alphabet.Alphabet
@@ -205,7 +211,7 @@ class EngineConformanceTest {
             val engine = randomEngine(rng)
             val encodedSize = encodedLen(input.size, engine.config().encodePadding()) ?: error("unexpected overflow")
             val encoded = ByteArray(encodedSize)
-            val decoded = mutableListOf<Byte>()
+            val decoded = ByteVec()
 
             assertEquals(encodedSize, engine.encodeSlice(input, encoded).getOrThrow())
             assertEncodeSanity(encoded.decodeToString(), engine.config().encodePadding(), input.size)
@@ -1049,21 +1055,23 @@ class EngineConformanceTest {
 
     private fun assertDecodeError(
         expected: DecodeError,
-        result: Result<*>,
+        result: DecodeBytesResult,
+    ) {
+        assertEquals(expected, result.exceptionOrNull())
+    }
+
+    private fun assertDecodeError(
+        expected: DecodeError,
+        result: DecodeCountResult,
     ) {
         assertEquals(expected, result.exceptionOrNull())
     }
 
     private fun assertSliceDecodeError(
         expected: DecodeError,
-        result: Result<*>,
+        result: DecodeMetadataResult,
     ) {
-        val error = result.exceptionOrNull()
-        if (error is DecodeSliceError.DecodeErrorVariant) {
-            assertEquals(expected, error.error)
-        } else {
-            assertEquals(expected, error)
-        }
+        assertEquals(DecodeSliceError.DecodeErrorVariant(expected), result.exceptionOrNull())
     }
 
     private fun String.bytes(): ByteArray = encodeToByteArray()
@@ -1340,7 +1348,7 @@ private interface EngineSubject {
     fun internalDecode(
         input: ByteArray,
         output: ByteArray,
-    ): Result<DecodeMetadata>
+    ): DecodeMetadataResult
 
     fun config(): Config
 
@@ -1357,16 +1365,16 @@ private interface EngineSubject {
     fun encodeSlice(
         input: ByteArray,
         output: ByteArray,
-    ): Result<Int> {
+    ): EncodeSliceResult {
         val encodedSize = encodedLen(input.size, config().encodePadding()) ?: error("unexpected overflow")
         if (output.size < encodedSize) {
-            return Result.failure(EncodeSliceError.OutputSliceTooSmall)
+            return EncodeSliceResult.failure(EncodeSliceError.OutputSliceTooSmall)
         }
         val bytesWritten = internalEncode(input, output)
         if (config().encodePadding()) {
             addPadding(bytesWritten, output, bytesWritten)
         }
-        return Result.success(encodedSize)
+        return EncodeSliceResult.ok(encodedSize)
     }
 
     fun encodeString(
@@ -1376,52 +1384,60 @@ private interface EngineSubject {
         output.append(encode(input))
     }
 
-    fun decode(input: ByteArray): Result<ByteArray> {
+    fun decode(input: ByteArray): DecodeBytesResult {
         val output = ByteArray(decodedLenEstimate(input.size))
-        return internalDecode(input, output)
-            .fold(
-                onSuccess = { Result.success(output.copyOf(it.decodedLen)) },
-                onFailure = {
-                    if (it is DecodeSliceError.DecodeErrorVariant) {
-                        Result.failure(it.error)
-                    } else {
-                        Result.failure(it)
-                    }
-                },
-            )
+        val outcome = internalDecode(input, output)
+        val metadata = outcome.value
+        if (metadata != null) {
+            return DecodeBytesResult.ok(output.copyOf(metadata.decodedLen))
+        }
+        return when (val err = checkNotNull(outcome.error)) {
+            is DecodeSliceError.DecodeErrorVariant -> DecodeBytesResult.failure(err.error)
+            DecodeSliceError.OutputSliceTooSmall -> throw IllegalStateException("Output slice too small")
+        }
     }
 
     fun decodeSlice(
         input: ByteArray,
         output: ByteArray,
-    ): Result<Int> =
-        internalDecode(input, output).map { it.decodedLen }
+    ): DecodeSliceResult {
+        val outcome = internalDecode(input, output)
+        val metadata = outcome.value
+        return if (metadata != null) {
+            DecodeSliceResult.ok(metadata.decodedLen)
+        } else {
+            DecodeSliceResult.failure(checkNotNull(outcome.error))
+        }
+    }
 
     fun decodeSliceUnchecked(
         input: ByteArray,
         output: ByteArray,
-    ): Result<Int> =
-        internalDecode(input, output)
-            .fold(
-                onSuccess = { Result.success(it.decodedLen) },
-                onFailure = {
-                    if (it is DecodeSliceError.DecodeErrorVariant) {
-                        Result.failure(it.error)
-                    } else {
-                        Result.failure(it)
-                    }
-                },
-            )
+    ): DecodeCountResult {
+        val outcome = internalDecode(input, output)
+        val metadata = outcome.value
+        if (metadata != null) {
+            return DecodeCountResult.ok(metadata.decodedLen)
+        }
+        return when (val err = checkNotNull(outcome.error)) {
+            is DecodeSliceError.DecodeErrorVariant -> DecodeCountResult.failure(err.error)
+            DecodeSliceError.OutputSliceTooSmall -> throw IllegalStateException("Output slice is too small")
+        }
+    }
 
     fun decodeVec(
         input: ByteArray,
-        output: MutableList<Byte>,
-    ): Result<Unit> =
-        decode(input).map { decoded ->
-            for (byte in decoded) {
-                output.add(byte)
-            }
+        output: ByteVec,
+    ): DecodeVecResult {
+        val outcome = decode(input)
+        val decoded = outcome.value
+        return if (decoded != null) {
+            output.addAll(decoded)
+            DecodeVecResult.ok()
+        } else {
+            DecodeVecResult.failure(checkNotNull(outcome.error))
         }
+    }
 }
 
 private class GeneralPurposeSubject(
@@ -1438,7 +1454,7 @@ private class GeneralPurposeSubject(
     override fun internalDecode(
         input: ByteArray,
         output: ByteArray,
-    ): Result<DecodeMetadata> =
+    ): DecodeMetadataResult =
         engine.internalDecode(input, output, engine.internalDecodedLenEstimate(input.size))
 
     override fun config(): Config = engine.config()
@@ -1458,7 +1474,7 @@ private class NaiveSubject(
     override fun internalDecode(
         input: ByteArray,
         output: ByteArray,
-    ): Result<DecodeMetadata> =
+    ): DecodeMetadataResult =
         engine.internalDecode(input, output, engine.internalDecodedLenEstimate(input.size))
 
     override fun config(): Config = engine.config()
@@ -1478,29 +1494,41 @@ private class DecoderReaderSubject(
     override fun internalDecode(
         input: ByteArray,
         output: ByteArray,
-    ): Result<DecodeMetadata> {
+    ): DecodeMetadataResult {
         val reader = DecoderReader(ByteArrayReader(input), engine.asEngine())
         val buffer = mutableListOf<Byte>()
         val first = ByteArray(input.size)
         val firstRead =
             reader
                 .read(first)
-                .getOrElse { return Result.failure(it.decodeErrorOrNull() ?: it) }
+                .getOrElse { err ->
+                    val de = err.decodeErrorOrNull()
+                    if (de != null) {
+                        return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(de))
+                    }
+                    throw IllegalStateException(err.toString())
+                }
         for (index in 0 until firstRead) {
             buffer.add(first[index])
         }
         reader
             .readToEnd(buffer)
-            .getOrElse { return Result.failure(it.decodeErrorOrNull() ?: it) }
+            .getOrElse { err ->
+                val de = err.decodeErrorOrNull()
+                if (de != null) {
+                    return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(de))
+                }
+                throw IllegalStateException(err.toString())
+            }
 
         if (output.size < buffer.size) {
-            return Result.failure(DecodeSliceError.OutputSliceTooSmall)
+            return DecodeMetadataResult.failure(DecodeSliceError.OutputSliceTooSmall)
         }
         for (index in buffer.indices) {
             output[index] = buffer[index]
         }
         val paddingOffset = input.indexOf(PAD_BYTE).takeIf { it >= 0 }
-        return Result.success(DecodeMetadata.new(buffer.size, paddingOffset))
+        return DecodeMetadataResult.ok(DecodeMetadata.new(buffer.size, paddingOffset))
     }
 
     override fun config(): Config = engine.config()
@@ -1523,7 +1551,7 @@ private fun EngineSubject.asEngine(): Engine<Config, DecodeEstimate> =
             input: ByteArray,
             output: ByteArray,
             decodeEstimate: DecodeEstimate,
-        ): Result<DecodeMetadata> =
+        ): DecodeMetadataResult =
             this@asEngine.internalDecode(input, output)
 
         override fun config(): Config =

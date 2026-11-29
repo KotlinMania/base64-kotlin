@@ -1,6 +1,7 @@
 package io.github.kotlinmania.base64.engine
 
 import io.github.kotlinmania.base64.EncodeSliceError
+import io.github.kotlinmania.base64.EncodeSliceResult
 import io.github.kotlinmania.base64.encodeEngineSlice
 import io.github.kotlinmania.base64.encodeWithPadding
 import io.github.kotlinmania.base64.encodedLen
@@ -45,7 +46,7 @@ class EngineEncodeSliceParityTest {
 
             val result = engine.encodeSlice(input, outputBuf)
 
-            assertEquals(Result.success(encodedSize), result)
+            assertEquals(EncodeSliceResult.ok(encodedSize), result)
             assertEquals(1, engine.invocations)
             assertEquals(encodedSize, engine.lastObservedOutputSize)
             assertEquals(
@@ -66,7 +67,7 @@ class EngineEncodeSliceParityTest {
         val wrapperBuf = byteArrayOf(0x11, 0x12, 0x13, 0x7A, 0x7B, 0x7C)
         val wrapperResult = encodeEngineSlice("fo".encodeToByteArray(), wrapperBuf, wrapperDelegate)
 
-        assertEquals(Result.success(3), wrapperResult)
+        assertEquals(EncodeSliceResult.ok(3), wrapperResult)
         assertEquals(3, wrapperDelegate.lastObservedOutputSize)
         assertEquals(listOf<Byte>(0x11, 0x12, 0x13), wrapperDelegate.lastObservedInitialPrefix)
         assertContentEquals("Zm8".encodeToByteArray(), wrapperBuf.copyOfRange(0, 3))
@@ -97,7 +98,7 @@ class EngineEncodeSliceParityTest {
 
             val result = engine.encodeSlice(input, outputBuf)
 
-            assertEquals(Result.success(encodedSize), result)
+            assertEquals(EncodeSliceResult.ok(encodedSize), result)
             assertEquals(1, engine.invocations)
             assertEquals(encodedSize, engine.lastObservedOutputSize)
             assertSame(outputBuf, engine.lastObservedOutputRef)
@@ -200,12 +201,12 @@ class EngineEncodeSliceParityTest {
         assertEquals(0, recordingEngine.invocations)
 
         val paddedOversized = byteArrayOf(0x01, 0x02, 0x03, 0x04, 0x6A, 0x6B)
-        assertEquals(Result.success(4), STANDARD.encodeSlice(input, paddedOversized))
+        assertEquals(EncodeSliceResult.ok(4), STANDARD.encodeSlice(input, paddedOversized))
         assertContentEquals("Zm8=".encodeToByteArray(), paddedOversized.copyOfRange(0, 4))
         assertEquals(listOf<Byte>(0x6A, 0x6B), paddedOversized.drop(4))
 
         val noPadOversized = byteArrayOf(0x01, 0x02, 0x03, 0x6C, 0x6D)
-        assertEquals(Result.success(3), STANDARD_NO_PAD.encodeSlice(input, noPadOversized))
+        assertEquals(EncodeSliceResult.ok(3), STANDARD_NO_PAD.encodeSlice(input, noPadOversized))
         assertContentEquals("Zm8".encodeToByteArray(), noPadOversized.copyOfRange(0, 3))
         assertEquals(listOf<Byte>(0x6C, 0x6D), noPadOversized.drop(3))
     }
@@ -240,7 +241,7 @@ class EngineEncodeSliceParityTest {
             input: ByteArray,
             output: ByteArray,
             decodeEstimate: GeneralPurposeEstimate,
-        ): Result<DecodeMetadata> = delegate.internalDecode(input, output, decodeEstimate)
+        ): DecodeMetadataResult = delegate.internalDecode(input, output, decodeEstimate)
 
         override fun config(): GeneralPurposeConfig = delegate.config()
     }
@@ -274,7 +275,7 @@ class EngineEncodeSliceParityTest {
             input: ByteArray,
             output: ByteArray,
             decodeEstimate: StubEstimate,
-        ): Result<DecodeMetadata> = error("unused in encodeSlice tests")
+        ): DecodeMetadataResult = error("unused in encodeSlice tests")
 
         override fun config(): Config = cfg
     }

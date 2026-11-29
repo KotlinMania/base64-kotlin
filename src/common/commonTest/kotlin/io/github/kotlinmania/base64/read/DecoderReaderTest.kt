@@ -1,6 +1,7 @@
 // port-lint: tests read/decoder_tests.rs
 package io.github.kotlinmania.base64.read
 
+import io.github.kotlinmania.base64.ByteVec
 import io.github.kotlinmania.base64.DecodeError
 import io.github.kotlinmania.base64.PAD_BYTE
 import io.github.kotlinmania.base64.decodeErrorOrNull
@@ -8,6 +9,7 @@ import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurpose
 import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
 import io.github.kotlinmania.base64.io.ByteArrayReader
 import io.github.kotlinmania.base64.io.ByteReader
+import io.github.kotlinmania.base64.io.StreamIoCountResult
 import io.github.kotlinmania.base64.randomAlphabet
 import io.github.kotlinmania.base64.randomConfig
 import io.github.kotlinmania.base64.randomEngine
@@ -155,10 +157,9 @@ class DecoderReaderTest {
 
             for (symbol in alphabet.symbols) {
                 val streamDecoded = mutableListOf<Byte>()
-                val bulkDecoded = mutableListOf<Byte>()
+                val bulkDecoded = ByteVec()
                 b64Bytes[b64Bytes.lastIndex] = symbol
-                val bulkError =
-                    engine.decodeVec(b64Bytes, bulkDecoded).exceptionOrNull() as? DecodeError
+                val bulkError = engine.decodeVec(b64Bytes, bulkDecoded).exceptionOrNull()
                 val streamError =
                     DecoderReader(ByteArrayReader(b64Bytes), engine)
                         .readToEnd(streamDecoded)
@@ -184,7 +185,7 @@ class DecoderReaderTest {
             b64Bytes[rng.randomRange(0 until b64Bytes.size)] = '*'.code.toByte()
 
             val streamDecoded = mutableListOf<Byte>()
-            val bulkDecoded = mutableListOf<Byte>()
+            val bulkDecoded = ByteVec()
 
             val readDecodeErr =
                 DecoderReader(ByteArrayReader(b64Bytes), engine)
@@ -220,7 +221,7 @@ class DecoderReaderTest {
             val readLen = rng.randomRange(1 until 10)
             val wrappedReader = ShortRead(ByteArrayReader(b64Bytes), readLen)
             val readerDecoded = mutableListOf<Byte>()
-            val bulkDecoded = mutableListOf<Byte>()
+            val bulkDecoded = ByteVec()
 
             val readDecodeErr =
                 DecoderReader(wrappedReader, engine)
@@ -297,7 +298,7 @@ class DecoderReaderTest {
             buffer: ByteArray,
             offset: Int,
             length: Int,
-        ): Result<Int> {
+        ): StreamIoCountResult {
             val effectiveLen = minOf(rng.randomRange(1 until 20), length)
             return delegate.read(buffer, offset, effectiveLen)
         }
@@ -311,6 +312,6 @@ class DecoderReaderTest {
             buffer: ByteArray,
             offset: Int,
             length: Int,
-        ): Result<Int> = delegate.read(buffer, offset, minOf(maxReadLen, length))
+        ): StreamIoCountResult = delegate.read(buffer, offset, minOf(maxReadLen, length))
     }
 }

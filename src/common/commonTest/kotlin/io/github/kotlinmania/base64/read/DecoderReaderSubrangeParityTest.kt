@@ -7,15 +7,17 @@ import io.github.kotlinmania.base64.decodeErrorOrNull
 import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeEstimate
 import io.github.kotlinmania.base64.engine.DecodeMetadata
+import io.github.kotlinmania.base64.engine.DecodeMetadataResult
 import io.github.kotlinmania.base64.engine.Engine
 import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
 import io.github.kotlinmania.base64.io.ByteArrayReader
 import io.github.kotlinmania.base64.io.ByteReader
-import io.github.kotlinmania.base64.io.StreamError
 import io.github.kotlinmania.base64.io.StreamErrorKind
+import io.github.kotlinmania.base64.io.StreamIoCountResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -53,7 +55,7 @@ class DecoderReaderSubrangeParityTest {
         val multiReader = DecoderReader.new(ByteArrayReader(multiStream), STANDARD)
         val multiBuf = byteArrayOf(0x01, 0x02, 0x03, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x7E, 0x7F)
 
-        assertEquals(Result.success(3), multiReader.read(multiBuf, 0, 3))
+        assertEquals(StreamIoCountResult.ok(3), multiReader.read(multiBuf, 0, 3))
         assertEquals("abc", multiBuf.copyOfRange(0, 3).decodeToString())
 
         val secondRead = multiReader.read(multiBuf, 3, 6)
@@ -92,14 +94,14 @@ class DecoderReaderSubrangeParityTest {
                 observedRef = output
                 output[0] = 0x51
                 output[1] = 0x52
-                Result.success(DecodeMetadata.new(decodedBytes = 2, paddingIndex = null))
+                DecodeMetadataResult.ok(DecodeMetadata.new(decodedBytes = 2, paddingIndex = null))
             }
 
         val subBuf = byteArrayOf(0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09)
         val subDecoder = DecoderReader.new(ByteArrayReader("YWJj".encodeToByteArray()), engine)
         val subRead = subDecoder.read(subBuf, 3, 4)
 
-        assertEquals(Result.success(2), subRead)
+        assertEquals(StreamIoCountResult.ok(2), subRead)
         assertEquals(4, observedSize)
         assertEquals(listOf<Byte>(0x04, 0x05, 0x06, 0x07), observedInitial)
         assertEquals(
@@ -111,7 +113,7 @@ class DecoderReaderSubrangeParityTest {
         val wholeDecoder = DecoderReader.new(ByteArrayReader("YWJj".encodeToByteArray()), engine)
         val wholeRead = wholeDecoder.read(wholeBuf, 0, wholeBuf.size)
 
-        assertEquals(Result.success(2), wholeRead)
+        assertEquals(StreamIoCountResult.ok(2), wholeRead)
         assertSame(wholeBuf, observedRef)
         assertEquals(listOf<Byte>(0x21, 0x22, 0x23, 0x24), observedInitial)
         assertEquals(listOf<Byte>(0x51, 0x52, 0x23, 0x24), wholeBuf.toList())
@@ -129,12 +131,12 @@ class DecoderReaderSubrangeParityTest {
                     output[0] = 0x31
                     output[1] = 0x32
                     output[2] = 0x33
-                    Result.success(DecodeMetadata.new(decodedBytes = 3, paddingIndex = null))
+                    DecodeMetadataResult.ok(DecodeMetadata.new(decodedBytes = 3, paddingIndex = null))
                 } else {
                     output[0] = 0x61
                     output[1] = 0x62
                     output[4] = 0x65
-                    Result.failure(
+                    DecodeMetadataResult.failure(
                         DecodeSliceError.DecodeErrorVariant(
                             DecodeError.InvalidByte(2, '!'.code.toByte()),
                         ),
@@ -148,13 +150,13 @@ class DecoderReaderSubrangeParityTest {
                 engine,
             )
         val firstBuf = ByteArray(3)
-        assertEquals(Result.success(3), reader.read(firstBuf, 0, 3))
+        assertEquals(StreamIoCountResult.ok(3), reader.read(firstBuf, 0, 3))
         assertEquals(listOf<Byte>(0x31, 0x32, 0x33), firstBuf.toList())
 
         val subBuf = byteArrayOf(0x10, 0x11, 0x20, 0x21, 0x22, 0x23, 0x24, 0x30, 0x31)
         val failureResult = reader.read(subBuf, 2, 5)
         assertTrue(failureResult.isFailure)
-        val streamErr = failureResult.exceptionOrNull() as StreamError
+        val streamErr = assertNotNull(failureResult.exceptionOrNull())
         assertEquals(StreamErrorKind.InvalidData, streamErr.kind)
         assertEquals(DecodeError.InvalidByte(6, '!'.code.toByte()), streamErr.decodeErrorOrNull())
         assertEquals(
@@ -171,7 +173,7 @@ class DecoderReaderSubrangeParityTest {
         val tooSmallEngine =
             StubDecodeEngine { _, output, _ ->
                 output[0] = 0x77
-                Result.failure(DecodeSliceError.OutputSliceTooSmall)
+                DecodeMetadataResult.failure(DecodeSliceError.OutputSliceTooSmall)
             }
         val tooSmallBuf = byteArrayOf(0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F)
         val tooSmallError =
@@ -215,14 +217,14 @@ class DecoderReaderSubrangeParityTest {
 
         val wholeReader = DecoderReader.new(ChunkedByteReader(concatenated, 4), STANDARD)
         val wholeFirst = ByteArray(4)
-        assertEquals(Result.success(1), wholeReader.read(wholeFirst, 0, 4))
+        assertEquals(StreamIoCountResult.ok(1), wholeReader.read(wholeFirst, 0, 4))
         assertEquals('f'.code.toByte(), wholeFirst[0])
         val wholeSecond = byteArrayOf(0x41, 0x42, 0x43, 0x44)
         val wholeSecondResult = wholeReader.read(wholeSecond, 0, 4)
 
         val subReader = DecoderReader.new(ChunkedByteReader(concatenated, 4), STANDARD)
         val subBuf = byteArrayOf(0x10, 0x20, 0x41, 0x42, 0x43, 0x44, 0x7F)
-        assertEquals(Result.success(1), subReader.read(subBuf, 1, 4))
+        assertEquals(StreamIoCountResult.ok(1), subReader.read(subBuf, 1, 4))
         assertEquals('f'.code.toByte(), subBuf[1])
         val subSecondResult = subReader.read(subBuf, 2, 4)
 
@@ -248,12 +250,12 @@ class DecoderReaderSubrangeParityTest {
             buffer: ByteArray,
             offset: Int,
             length: Int,
-        ): Result<Int> {
-            if (pos >= data.size || length == 0) return Result.success(0)
+        ): StreamIoCountResult {
+            if (pos >= data.size || length == 0) return StreamIoCountResult.ok(0)
             val n = minOf(minOf(length, maxChunk), data.size - pos)
             data.copyInto(buffer, offset, pos, pos + n)
             pos += n
-            return Result.success(n)
+            return StreamIoCountResult.ok(n)
         }
     }
 
@@ -268,7 +270,7 @@ class DecoderReaderSubrangeParityTest {
     }
 
     private class StubDecodeEngine(
-        private val onDecode: (ByteArray, ByteArray, StubEstimate) -> Result<DecodeMetadata>,
+        private val onDecode: (ByteArray, ByteArray, StubEstimate) -> DecodeMetadataResult,
     ) : Engine<Config, StubEstimate> {
         override fun internalEncode(
             input: ByteArray,
@@ -282,7 +284,7 @@ class DecoderReaderSubrangeParityTest {
             input: ByteArray,
             output: ByteArray,
             decodeEstimate: StubEstimate,
-        ): Result<DecodeMetadata> = onDecode(input, output, decodeEstimate)
+        ): DecodeMetadataResult = onDecode(input, output, decodeEstimate)
 
         override fun config(): Config = NoPadStubConfig
     }

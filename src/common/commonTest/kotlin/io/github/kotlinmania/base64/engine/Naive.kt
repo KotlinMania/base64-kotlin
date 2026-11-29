@@ -1,6 +1,7 @@
 // port-lint: source engine/naive.rs
 package io.github.kotlinmania.base64.engine
 
+import io.github.kotlinmania.base64.DecodeCountResult
 import io.github.kotlinmania.base64.DecodeError
 import io.github.kotlinmania.base64.DecodeSliceError
 import io.github.kotlinmania.base64.alphabet.Alphabet
@@ -64,34 +65,34 @@ internal class Naive(
         input: ByteArray,
         output: ByteArray,
         decodeEstimate: NaiveEstimate,
-    ): Result<DecodeMetadata> {
+    ): DecodeMetadataResult {
         val completeNonterminalQuadsLen =
             completeQuadsLen(
                 input = input,
                 inputLenRem = decodeEstimate.rem,
                 outputLen = output.size,
                 decodeTable = decodeTable,
-            ).getOrElse { return Result.failure(it) }
+            ).getOrElse { return DecodeMetadataResult.failure(it) }
 
         var inputIndex = 0
         var outputIndex = 0
         while (inputIndex < completeNonterminalQuadsLen) {
             val decodedInt =
                 decodeByteIntoInt(inputIndex, input[inputIndex]).getOrElse {
-                    return Result.failure(DecodeSliceError.fromDecodeError(it as DecodeError))
+                    return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(it))
                 } shl 18 or
                     (
                         decodeByteIntoInt(inputIndex + 1, input[inputIndex + 1]).getOrElse {
-                            return Result.failure(DecodeSliceError.fromDecodeError(it as DecodeError))
+                            return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(it))
                         } shl 12
                     ) or
                     (
                         decodeByteIntoInt(inputIndex + 2, input[inputIndex + 2]).getOrElse {
-                            return Result.failure(DecodeSliceError.fromDecodeError(it as DecodeError))
+                            return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(it))
                         } shl 6
                     ) or
                     decodeByteIntoInt(inputIndex + 3, input[inputIndex + 3]).getOrElse {
-                        return Result.failure(DecodeSliceError.fromDecodeError(it as DecodeError))
+                        return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(it))
                     }
 
             output[outputIndex] = (decodedInt ushr 16).toByte()
@@ -118,19 +119,19 @@ internal class Naive(
     private fun decodeByteIntoInt(
         offset: Int,
         byte: Byte,
-    ): Result<Int> {
+    ): DecodeCountResult {
         val decoded = decodeTable[byte.unsigned()]
         return if (decoded == INVALID_VALUE) {
-            Result.failure(DecodeError.InvalidByte(offset, byte))
+            DecodeCountResult.failure(DecodeError.InvalidByte(offset, byte))
         } else {
-            Result.success(decoded)
+            DecodeCountResult.ok(decoded)
         }
     }
 
     internal fun decodeByteIntoU32(
         offset: Int,
         byte: Byte,
-    ): Result<Int> = decodeByteIntoInt(offset, byte)
+    ): DecodeCountResult = decodeByteIntoInt(offset, byte)
 
     internal companion object {
         fun new(

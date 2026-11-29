@@ -1,11 +1,85 @@
 package io.github.kotlinmania.base64.engine
 
+import io.github.kotlinmania.base64.Base64Exception
+import io.github.kotlinmania.base64.ByteVec
 import io.github.kotlinmania.base64.ChunkedEncoder
+import io.github.kotlinmania.base64.DecodeBytesResult
+import io.github.kotlinmania.base64.DecodeCountResult
 import io.github.kotlinmania.base64.DecodeSliceError
+import io.github.kotlinmania.base64.DecodeSliceResult
+import io.github.kotlinmania.base64.DecodeVecResult
 import io.github.kotlinmania.base64.EncodeSliceError
+import io.github.kotlinmania.base64.EncodeSliceResult
 import io.github.kotlinmania.base64.StringSink
 import io.github.kotlinmania.base64.encodeWithPadding
 import io.github.kotlinmania.base64.encodedLen
+import io.github.kotlinmania.rustlang.core.fmt.DebugStruct
+import io.github.kotlinmania.rustlang.core.num.checkedAdd
+
+/** Outcome of low-level [Engine.internalDecode]. */
+public class DecodeMetadataResult internal constructor(
+    public val value: DecodeMetadata?,
+    public val error: DecodeSliceError?,
+) {
+    init {
+        require((value == null) != (error == null)) {
+            "DecodeMetadataResult must carry exactly one of value or error"
+        }
+    }
+
+    public val isSuccess: Boolean
+        get() = error == null
+
+    public val isFailure: Boolean
+        get() = error != null
+
+    public fun isOk(): Boolean = error == null
+
+    public fun isErr(): Boolean = error != null
+
+    public fun getOrNull(): DecodeMetadata? = value
+
+    public fun errorOrNull(): DecodeSliceError? = error
+
+    public fun exceptionOrNull(): DecodeSliceError? = error
+
+    public fun getOrThrow(): DecodeMetadata {
+        val currentValue = value
+        if (currentValue != null) return currentValue
+        val err = checkNotNull(error)
+        throw Base64Exception(err.toString(), err)
+    }
+
+    public fun unwrap(): DecodeMetadata = getOrThrow()
+
+    public fun unwrapErr(): DecodeSliceError {
+        val err = error
+        if (err != null) return err
+        throw IllegalStateException("called unwrapErr on a successful DecodeMetadataResult: $value")
+    }
+
+    internal inline fun getOrElse(onFailure: (DecodeSliceError) -> DecodeMetadata): DecodeMetadata {
+        val currentValue = value
+        if (currentValue != null) return currentValue
+        return onFailure(checkNotNull(error))
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DecodeMetadataResult) return false
+        return value == other.value && error == other.error
+    }
+
+    override fun hashCode(): Int = 31 * (value?.hashCode() ?: 0) + (error?.hashCode() ?: 0)
+
+    override fun toString(): String = if (value != null) "Ok($value)" else "Err($error)"
+
+    public companion object {
+        public fun ok(value: DecodeMetadata): DecodeMetadataResult = DecodeMetadataResult(value, null)
+
+        public fun failure(error: DecodeSliceError): DecodeMetadataResult = DecodeMetadataResult(null, error)
+    }
+}
 
 /**
  * Provides the [Engine] abstraction and out of the box implementations.
@@ -30,10 +104,7 @@ import io.github.kotlinmania.base64.encodedLen
  *
  * Since almost nobody will need to implement `Engine`, docs for internal methods are hidden.
  */
-// When adding an implementation of Engine, include them in the engine test suite:
-// - add an implementation of [engine.tests.EngineWrapper]
-// - add the implementation to the `allEngines` helper
-// All tests run on all engines listed in the helper.
+// generic by design: Engine associates concrete Config and DecodeEstimate types per engine implementation.
 public interface Engine<C : Config, D : DecodeEstimate> {
     /**
      * This is not meant to be called directly; it is only for [Engine] implementors.
@@ -84,7 +155,7 @@ public interface Engine<C : Config, D : DecodeEstimate> {
         input: ByteArray,
         output: ByteArray,
         decodeEstimate: D,
-    ): Result<DecodeMetadata>
+    ): DecodeMetadataResult
 
     /** Returns the config for this engine. */
     public fun config(): C
@@ -92,20 +163,6 @@ public interface Engine<C : Config, D : DecodeEstimate> {
     /**
      * Encode arbitrary octets as base64 using the provided [Engine].
      * Returns a [String].
-     *
-     * # Example
-     *
-     * ```kotlin
-     * import io.github.kotlinmania.base64.engine.generalpurpose
-     *
-     * val b64 = generalpurpose.STANDARD.encode("hello world~".encodeToByteArray())
-     * println(b64)
-     *
-     * val customEngine: GeneralPurpose =
-     *     GeneralPurpose(alphabet.URL_SAFE, generalpurpose.NO_PAD)
-     *
-     * val b64Url = customEngine.encode("hello internet~".encodeToByteArray())
-     * ```
      */
     public fun encode(input: ByteArray): String {
         val encodedSize =
@@ -123,29 +180,13 @@ public interface Engine<C : Config, D : DecodeEstimate> {
      * Encode arbitrary octets as base64 into a supplied [StringBuilder].
      * Writes into the supplied [StringBuilder], which may allocate if its internal buffer isn't
      * big enough.
-     *
-     * # Example
-     *
-     * ```kotlin
-     * import io.github.kotlinmania.base64.engine.generalpurpose
-     *
-     * val customEngine: GeneralPurpose =
-     *     GeneralPurpose(alphabet.URL_SAFE, generalpurpose.NO_PAD)
-     *
-     * val buf = StringBuilder()
-     * generalpurpose.STANDARD.encodeString("hello world~".encodeToByteArray(), buf)
-     * println(buf)
-     *
-     * buf.clear()
-     * customEngine.encodeString("hello internet~".encodeToByteArray(), buf)
-     * println(buf)
-     * ```
      */
     public fun encodeString(input: ByteArray, outputBuf: StringBuilder) {
         val sink = StringSink(outputBuf)
 
         ChunkedEncoder(this)
             .encode(input, sink)
+            .getOrThrow()
     }
 
     /**
@@ -154,31 +195,14 @@ public interface Engine<C : Config, D : DecodeEstimate> {
      *
      * This is useful if you wish to avoid allocation entirely (e.g. encoding into a stack-resident
      * or statically-allocated buffer).
-     *
-     * # Example
-     *
-     * ```kotlin
-     * import io.github.kotlinmania.base64.engine.generalpurpose
-     *
-     * val s = "hello internet!".encodeToByteArray()
-     * // make sure we'll have a slice big enough for base64 + padding
-     * val buf = ByteArray(s.size * 4 / 3 + 4)
-     *
-     * val bytesWritten = generalpurpose.STANDARD.encodeSlice(s, buf).getOrThrow()
-     *
-     * // copy out just what was written
-     * val written = buf.copyOf(bytesWritten)
-     *
-     * check(s.contentEquals(generalpurpose.STANDARD.decode(written).getOrThrow()))
-     * ```
      */
-    public fun encodeSlice(input: ByteArray, outputBuf: ByteArray): Result<Int> {
+    public fun encodeSlice(input: ByteArray, outputBuf: ByteArray): EncodeSliceResult {
         val encodedSize =
             encodedLen(input.size, config().encodePadding())
                 ?: throw IllegalStateException("Int overflow when calculating buffer size")
 
         if (outputBuf.size < encodedSize) {
-            return Result.failure(EncodeSliceError.OutputSliceTooSmall)
+            return EncodeSliceResult.failure(EncodeSliceError.OutputSliceTooSmall)
         }
 
         if (outputBuf.size == encodedSize) {
@@ -192,97 +216,46 @@ public interface Engine<C : Config, D : DecodeEstimate> {
             }
         }
 
-        return Result.success(encodedSize)
+        return EncodeSliceResult.ok(encodedSize)
     }
 
     /**
      * Decode the input into a new [ByteArray].
-     *
-     * # Example
-     *
-     * ```kotlin
-     * import io.github.kotlinmania.base64.engine.generalpurpose
-     *
-     * val bytes = generalpurpose.STANDARD
-     *     .decode("aGVsbG8gd29ybGR+Cg==".encodeToByteArray()).getOrThrow()
-     * println(bytes.toList())
-     *
-     * // custom engine setup
-     * val bytesUrl = GeneralPurpose(alphabet.URL_SAFE, generalpurpose.NO_PAD)
-     *     .decode("aGVsbG8gaW50ZXJuZXR-Cg".encodeToByteArray()).getOrThrow()
-     * println(bytesUrl.toList())
-     * ```
      */
-    public fun decode(input: ByteArray): Result<ByteArray> {
+    public fun decode(input: ByteArray): DecodeBytesResult {
         val estimate = internalDecodedLenEstimate(input.size)
         val buffer = ByteArray(estimate.decodedLenEstimate())
 
-        return internalDecode(input, buffer, estimate)
-            .fold(
-                onSuccess = { dm -> Result.success(buffer.copyOf(dm.decodedLen)) },
-                onFailure = { e ->
-                    when (e) {
-                        is DecodeSliceError.DecodeErrorVariant -> {
-                            Result.failure(e.error)
-                        }
-
-                        is DecodeSliceError.OutputSliceTooSmall -> {
-                            throw IllegalStateException("ByteArray is sized conservatively")
-                        }
-
-                        else -> {
-                            Result.failure(e)
-                        }
-                    }
-                },
-            )
+        val outcome = internalDecode(input, buffer, estimate)
+        val metadata = outcome.value
+        if (metadata != null) {
+            return DecodeBytesResult.ok(buffer.copyOf(metadata.decodedLen))
+        }
+        return when (val err = checkNotNull(outcome.error)) {
+            is DecodeSliceError.DecodeErrorVariant -> DecodeBytesResult.failure(err.error)
+            DecodeSliceError.OutputSliceTooSmall ->
+                throw IllegalStateException("ByteArray is sized conservatively")
+        }
     }
 
     /**
      * Decode the [input] into the supplied [buffer].
      *
-     * Writes into the supplied [MutableList], which may allocate if its internal buffer isn't big
-     * enough. Returns a [Result] containing [Unit].
-     *
-     * # Example
-     *
-     * ```kotlin
-     * import io.github.kotlinmania.base64.engine.generalpurpose
-     *
-     * val customEngine: GeneralPurpose =
-     *     GeneralPurpose(alphabet.URL_SAFE, generalpurpose.PAD)
-     *
-     * val buffer = mutableListOf<Byte>()
-     * // with the default engine
-     * generalpurpose.STANDARD
-     *     .decodeVec("aGVsbG8gd29ybGR+Cg==".encodeToByteArray(), buffer).getOrThrow()
-     * println(buffer)
-     *
-     * buffer.clear()
-     *
-     * // with a custom engine
-     * customEngine.decodeVec(
-     *     "aGVsbG8gaW50ZXJuZXR-Cg==".encodeToByteArray(),
-     *     buffer,
-     * ).getOrThrow()
-     * println(buffer)
-     * ```
+     * Writes into the supplied [ByteVec], which may allocate if its internal buffer isn't big
+     * enough.
      */
-    public fun decodeVec(input: ByteArray, buffer: MutableList<Byte>): Result<Unit> {
+    public fun decodeVec(input: ByteArray, buffer: ByteVec): DecodeVecResult {
         val startingOutputLen = buffer.size
         val estimate = internalDecodedLenEstimate(input.size)
         val decodedLenEstimate = estimate.decodedLenEstimate()
 
-        val totalLenEstimate = decodedLenEstimate + startingOutputLen
-        if (totalLenEstimate < startingOutputLen) {
-            throw IllegalStateException("Overflow when calculating output buffer length")
-        }
+        val totalLenEstimate =
+            decodedLenEstimate.checkedAdd(startingOutputLen)
+                ?: throw IllegalStateException("Overflow when calculating output buffer length")
 
         // Resize destination buffer with zeros before decoding into the tail slice,
         // matching upstream execution order so failure returns before truncation.
-        repeat(decodedLenEstimate) {
-            buffer.add(0)
-        }
+        buffer.resize(totalLenEstimate, 0)
 
         val bufferSlice = ByteArray(decodedLenEstimate)
         val decodeResult =
@@ -294,30 +267,18 @@ public interface Engine<C : Config, D : DecodeEstimate> {
                 }
             }
 
-        val bytesWritten =
-            decodeResult
-                .getOrElse { e ->
-                    return when (e) {
-                        is DecodeSliceError.DecodeErrorVariant -> {
-                            Result.failure(e.error)
-                        }
+        val metadata =
+            decodeResult.getOrElse { err ->
+                return when (err) {
+                    is DecodeSliceError.DecodeErrorVariant -> DecodeVecResult.failure(err.error)
+                    DecodeSliceError.OutputSliceTooSmall ->
+                        throw IllegalStateException("ByteArray is sized conservatively")
+                }
+            }
 
-                        is DecodeSliceError.OutputSliceTooSmall -> {
-                            throw IllegalStateException("ByteArray is sized conservatively")
-                        }
+        buffer.truncate(startingOutputLen + metadata.decodedLen)
 
-                        else -> {
-                            Result.failure(e)
-                        }
-                    }
-                }.decodedLen
-
-        val truncatedLen = startingOutputLen + bytesWritten
-        while (buffer.size > truncatedLen) {
-            buffer.removeAt(buffer.lastIndex)
-        }
-
-        return Result.success(Unit)
+        return DecodeVecResult.ok()
     }
 
     /**
@@ -334,12 +295,20 @@ public interface Engine<C : Config, D : DecodeEstimate> {
      * See [decodeSliceUnchecked] for a version that throws instead of returning an error if the
      * output buffer is too small.
      */
-    public fun decodeSlice(input: ByteArray, output: ByteArray): Result<Int> =
-        internalDecode(
-            input,
-            output,
-            internalDecodedLenEstimate(input.size),
-        ).map { it.decodedLen }
+    public fun decodeSlice(input: ByteArray, output: ByteArray): DecodeSliceResult {
+        val outcome =
+            internalDecode(
+                input,
+                output,
+                internalDecodedLenEstimate(input.size),
+            )
+        val metadata = outcome.value
+        return if (metadata != null) {
+            DecodeSliceResult.ok(metadata.decodedLen)
+        } else {
+            DecodeSliceResult.failure(checkNotNull(outcome.error))
+        }
+    }
 
     /**
      * Decode the input into the provided output slice.
@@ -358,29 +327,23 @@ public interface Engine<C : Config, D : DecodeEstimate> {
      *
      * Throws if the provided output buffer is too small for the decoded data.
      */
-    public fun decodeSliceUnchecked(input: ByteArray, output: ByteArray): Result<Int> =
-        internalDecode(
-            input,
-            output,
-            internalDecodedLenEstimate(input.size),
-        ).fold(
-            onSuccess = { Result.success(it.decodedLen) },
-            onFailure = { e ->
-                when (e) {
-                    is DecodeSliceError.DecodeErrorVariant -> {
-                        Result.failure(e.error)
-                    }
-
-                    is DecodeSliceError.OutputSliceTooSmall -> {
-                        throw IllegalStateException("Output slice is too small")
-                    }
-
-                    else -> {
-                        Result.failure(e)
-                    }
-                }
-            },
-        )
+    public fun decodeSliceUnchecked(input: ByteArray, output: ByteArray): DecodeCountResult {
+        val outcome =
+            internalDecode(
+                input,
+                output,
+                internalDecodedLenEstimate(input.size),
+            )
+        val metadata = outcome.value
+        if (metadata != null) {
+            return DecodeCountResult.ok(metadata.decodedLen)
+        }
+        return when (val err = checkNotNull(outcome.error)) {
+            is DecodeSliceError.DecodeErrorVariant -> DecodeCountResult.failure(err.error)
+            DecodeSliceError.OutputSliceTooSmall ->
+                throw IllegalStateException("Output slice is too small")
+        }
+    }
 }
 
 /** The minimal level of configuration that engines must support. */
@@ -392,9 +355,6 @@ public interface Config {
      * to encode only a chunk of the overall output, so it can't always know when
      * the output is "done" and would therefore need padding (if configured).
      */
-    // It could be provided as a separate parameter when encoding, but that feels like
-    // leaking an implementation detail to the user, and it's hopefully more convenient
-    // to have to only pass one thing (the engine) to any part of the API.
     public fun encodePadding(): Boolean
 }
 
@@ -440,6 +400,15 @@ public class DecodeMetadata internal constructor(
     /** Offset of the first padding byte in the input, if any. */
     internal val paddingOffset: Int?,
 ) {
+    public fun clone(): DecodeMetadata = DecodeMetadata(decodedLen, paddingOffset)
+
+    public fun fmt(f: StringBuilder) {
+        DebugStruct(f, "DecodeMetadata")
+            .field("decodedLen", decodedLen)
+            .field("paddingOffset", paddingOffset)
+            .finish()
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DecodeMetadata) return false
@@ -452,7 +421,11 @@ public class DecodeMetadata internal constructor(
         return result
     }
 
-    override fun toString(): String = "DecodeMetadata(decodedLen=$decodedLen, paddingOffset=$paddingOffset)"
+    override fun toString(): String {
+        val out = StringBuilder()
+        fmt(out)
+        return out.toString()
+    }
 
     internal companion object {
         internal fun new(decodedBytes: Int, paddingIndex: Int?): DecodeMetadata =

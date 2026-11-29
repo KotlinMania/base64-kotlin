@@ -3,10 +3,12 @@ package io.github.kotlinmania.base64.engine.generalpurpose
 
 import io.github.kotlinmania.base64.DecodeError
 import io.github.kotlinmania.base64.DecodeSliceError
+import io.github.kotlinmania.base64.DecodeSliceResult
 import io.github.kotlinmania.base64.PAD_BYTE
 import io.github.kotlinmania.base64.engine.DecodeEstimate
-import io.github.kotlinmania.base64.engine.DecodeMetadata
+import io.github.kotlinmania.base64.engine.DecodeMetadataResult
 import io.github.kotlinmania.base64.engine.DecodePaddingMode
+import io.github.kotlinmania.rustlang.core.num.saturatingSub
 
 /** The decoded-size estimate used by the general-purpose engine. */
 public class GeneralPurposeEstimate internal constructor(
@@ -29,14 +31,14 @@ internal fun decodeHelper(
     decodeTable: IntArray,
     decodeAllowTrailingBits: Boolean,
     paddingMode: DecodePaddingMode,
-): Result<DecodeMetadata> {
+): DecodeMetadataResult {
     val completeQuadsLen =
         completeQuadsLen(
             input = input,
             inputLenRem = estimate.rem,
             outputLen = output.size,
             decodeTable = decodeTable,
-        ).getOrElse { return Result.failure(it) }
+        ).getOrElse { return DecodeMetadataResult.failure(it) }
 
     val unrolledInputChunkSize = 32
     val unrolledOutputChunkSize = unrolledInputChunkSize / 4 * 3
@@ -52,7 +54,7 @@ internal fun decodeHelper(
                 ?: decodeChunk8(input, inputIndex + 16, decodeTable, output, outputIndex + 12)
                 ?: decodeChunk8(input, inputIndex + 24, decodeTable, output, outputIndex + 18)
         if (chunkError != null) {
-            return Result.failure(DecodeSliceError.fromDecodeError(chunkError))
+            return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(chunkError))
         }
 
         inputIndex += unrolledInputChunkSize
@@ -62,7 +64,7 @@ internal fun decodeHelper(
     while (inputIndex < completeQuadsLen) {
         val chunkError = decodeChunk4(input, inputIndex, decodeTable, output, outputIndex)
         if (chunkError != null) {
-            return Result.failure(DecodeSliceError.fromDecodeError(chunkError))
+            return DecodeMetadataResult.failure(DecodeSliceError.fromDecodeError(chunkError))
         }
 
         inputIndex += 4
@@ -85,26 +87,28 @@ internal fun completeQuadsLen(
     inputLenRem: Int,
     outputLen: Int,
     decodeTable: IntArray,
-): Result<Int> {
+): DecodeSliceResult {
     if (inputLenRem == 1) {
         val lastByte = input[input.size - 1]
         if (lastByte != PAD_BYTE && decodeTable[lastByte.unsigned()] == INVALID_VALUE) {
-            return Result.failure(
+            return DecodeSliceResult.failure(
                 DecodeSliceError.fromDecodeError(DecodeError.InvalidByte(input.size - 1, lastByte)),
             )
         }
     }
 
     val completeQuadsLen =
-        (input.size - inputLenRem)
-            .coerceAtLeast(0)
-            .let { if (inputLenRem == 0) (it - 4).coerceAtLeast(0) else it }
+        input.size
+            .toUInt()
+            .saturatingSub(inputLenRem.toUInt())
+            .let { if (inputLenRem == 0) it.saturatingSub(4u) else it }
+            .toInt()
 
     if (outputLen < completeQuadsLen / 4 * 3) {
-        return Result.failure(DecodeSliceError.OutputSliceTooSmall)
+        return DecodeSliceResult.failure(DecodeSliceError.OutputSliceTooSmall)
     }
 
-    return Result.success(completeQuadsLen)
+    return DecodeSliceResult.ok(completeQuadsLen)
 }
 
 internal fun decodeChunk8(

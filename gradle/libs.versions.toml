@@ -29,7 +29,7 @@ rust-lang-kotlin = { module = "io.github.kotlinmania:rust-lang-kotlin", version.
 rand-kotlin = { module = "io.github.kotlinmania:rand-kotlin", version.ref = "rand" }
 
 [bundles]
-base64-commonMainApi = [
+base64-commonMain = [
   "rust-lang-kotlin",
 ]
 base64-commonTest = [

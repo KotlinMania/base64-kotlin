@@ -24,7 +24,7 @@ class TopLevelRoundtripTest {
     ) {
         val numRounds = calculateNumberOfRounds(byteLen, approxValuesPerByte, maxRounds)
         val random = SmallRng.seedFromU64((0xB64 + byteLen).toULong())
-        val decodeBuf = mutableListOf<Byte>()
+        val decodeBuf = ByteVec()
 
         repeat(numRounds) {
             byteBuf.clear()

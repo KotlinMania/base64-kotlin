@@ -80,7 +80,7 @@ class EncodeTest {
         val prefix = StringBuilder()
         val encodedDataNoPrefix = StringBuilder()
         val encodedDataWithPrefix = StringBuilder()
-        val decoded = mutableListOf<Byte>()
+        val decoded = ByteVec()
 
         val random = SmallRng.seedFromU64(0xE11C0DEuL)
 
@@ -141,7 +141,7 @@ class EncodeTest {
         val origData = mutableListOf<Byte>()
         var encodedData = ByteArray(0)
         var encodedDataOriginalState = ByteArray(0)
-        val decoded = mutableListOf<Byte>()
+        val decoded = ByteVec()
 
         val random = SmallRng.seedFromU64(0x51CEuL)
 

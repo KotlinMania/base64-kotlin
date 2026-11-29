@@ -23,8 +23,8 @@ class DecodeTest {
     fun decodeIntoNonemptyVecDoesntClobberExistingPrefix() {
         val origData = mutableListOf<Byte>()
         val encodedData = StringBuilder()
-        val decodedWithPrefix = mutableListOf<Byte>()
-        val decodedWithoutPrefix = mutableListOf<Byte>()
+        val decodedWithPrefix = ByteVec()
+        val decodedWithoutPrefix = ByteVec()
         val prefix = mutableListOf<Byte>()
 
         val random = SmallRng.seedFromU64(0xDEC0DEuL)
@@ -53,11 +53,9 @@ class DecodeTest {
                 prefix.add(randomByte(random))
             }
 
-            repeat(prefixLen) {
-                decodedWithPrefix.add(0)
-            }
+            decodedWithPrefix.resize(prefixLen, 0)
             decodedWithPrefix.clear()
-            decodedWithPrefix.addAll(prefix)
+            decodedWithPrefix.addAll(prefix.toByteArray())
 
             // decode into the non-empty buf
             engine
@@ -75,7 +73,7 @@ class DecodeTest {
             assertContentEquals(origData.toByteArray(), decodedWithoutPrefix.toByteArray())
 
             // append plain decode onto prefix
-            prefix.addAll(decodedWithoutPrefix)
+            prefix.addAll(decodedWithoutPrefix.toList())
             decodedWithoutPrefix.clear()
 
             assertContentEquals(prefix.toByteArray(), decodedWithPrefix.toByteArray())
@@ -189,7 +187,7 @@ class DecodeTest {
 
     @Test
     fun decodeError() {
-        assertEquals("Invalid padding", DecodeError.InvalidPadding.toString())
+        assertEquals("Invalid padding", DecodeError.InvalidPadding.clone().toString())
         assertEquals(
             "Invalid symbol 0, offset 0. Invalid input length: 0 Invalid last symbol 0, offset 0. Invalid padding",
             listOf(
@@ -199,6 +197,8 @@ class DecodeTest {
                 DecodeError.InvalidPadding.toString(),
             ).joinToString(" "),
         )
+        assertEquals("Invalid symbol 255, offset 2.", DecodeError.InvalidByte(2, 0xFF.toByte()).toString())
+        assertEquals("Invalid last symbol 254, offset 3.", DecodeError.InvalidLastSymbol(3, 0xFE.toByte()).toString())
     }
 
     @Test
@@ -238,7 +238,7 @@ class DecodeTest {
             Unit,
             decodeEngineVec(
                 byteArrayOf(),
-                mutableListOf(),
+                ByteVec(),
                 io.github.kotlinmania.base64.prelude.BASE64_STANDARD,
             ).getOrThrow(),
         )

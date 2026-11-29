@@ -14,6 +14,8 @@ import io.github.kotlinmania.base64.io.ByteReader
 import io.github.kotlinmania.base64.io.ByteWriter
 import io.github.kotlinmania.base64.io.StreamError
 import io.github.kotlinmania.base64.io.StreamErrorKind
+import io.github.kotlinmania.base64.io.StreamIoCountResult
+import io.github.kotlinmania.base64.io.StreamIoUnitResult
 import io.github.kotlinmania.rand.Rng
 
 internal fun randomConfig(rng: Rng): GeneralPurposeConfig {
@@ -40,13 +42,13 @@ internal fun randomAlphabet(rng: Rng): Alphabet = ALPHABETS[rng.randomRange(0 un
 internal fun randomEngine(rng: Rng): GeneralPurpose =
     GeneralPurpose(randomAlphabet(rng), randomConfig(rng))
 
-internal fun ByteReader.readToEnd(output: MutableList<Byte>): Result<Int> {
+internal fun ByteReader.readToEnd(output: MutableList<Byte>): StreamIoCountResult {
     val buffer = ByteArray(1024)
     var total = 0
     while (true) {
-        val read = read(buffer).getOrElse { return Result.failure(it) }
+        val read = read(buffer).getOrElse { return StreamIoCountResult.failure(it) }
         if (read == 0) {
-            return Result.success(total)
+            return StreamIoCountResult.ok(total)
         }
         for (index in 0 until read) {
             output.add(buffer[index])
@@ -55,20 +57,19 @@ internal fun ByteReader.readToEnd(output: MutableList<Byte>): Result<Int> {
     }
 }
 
-internal fun ByteWriter.writeAll(buffer: ByteArray): Result<Unit> {
+internal fun ByteWriter.writeAll(buffer: ByteArray): StreamIoUnitResult {
     var consumed = 0
     while (consumed < buffer.size) {
         val written =
             write(buffer, consumed, buffer.size - consumed).getOrElse {
-                return Result.failure(it)
+                return StreamIoUnitResult.failure(it)
             }
         consumed += written
     }
-    return Result.success(Unit)
+    return StreamIoUnitResult.ok()
 }
 
-internal fun Throwable.decodeErrorOrNull(): DecodeError? =
-    (this as? StreamError)?.inner as? DecodeError
+internal fun StreamError.decodeErrorOrNull(): DecodeError? = decodeError
 
 internal fun interrupted(): StreamError =
     StreamError(StreamErrorKind.Interrupted, "interrupted")

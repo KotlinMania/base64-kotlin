@@ -66,6 +66,33 @@ struct Base64ExportTests {
     }
 
     @Test
+    func testAlphabetParseResultSuccessAndTypedFailures() throws {
+        let validOutcome = alphabet.Alphabet.Companion.shared.new(
+            alphabet: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        )
+        #expect(validOutcome.isSuccess)
+        #expect(!validOutcome.isFailure)
+        let parsed = try #require(validOutcome.getOrNull())
+        #expect(parsed.equals(other: alphabet.STANDARD))
+
+        let badLength = alphabet.Alphabet.Companion.shared.new(alphabet: "short")
+        #expect(badLength.isFailure)
+        #expect(badLength.error is alphabet.ParseAlphabetError.InvalidLength)
+
+        let reserved = alphabet.Alphabet.Companion.shared.new(
+            alphabet: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+="
+        )
+        #expect(reserved.isFailure)
+        #expect(reserved.error is alphabet.ParseAlphabetError.ReservedByte)
+
+        let duplicate = alphabet.Alphabet.Companion.shared.new(
+            alphabet: "AACDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        )
+        #expect(duplicate.isFailure)
+        #expect(duplicate.error is alphabet.ParseAlphabetError.DuplicatedByte)
+    }
+
+    @Test
     func testConfigurationCopiesPreserveOtherPoliciesAndOriginal() {
         let original = engine.generalpurpose.GeneralPurposeConfig(
             shouldEncodePadding: true,
@@ -120,22 +147,69 @@ struct Base64ExportTests {
 
     @Test
     func testNonemptyCodecRoundtrip() throws {
-        let original = kotlin.ByteArray(size: 3)
-        original._set(index: 0, value: 102)
-        original._set(index: 1, value: 111)
-        original._set(index: 2, value: 111)
+        let original = makeByteArray([102, 111, 111])
         #expect(Base64.encode(input: original) == "Zm9v")
 
-        let encoded = kotlin.ByteArray(size: 4)
-        encoded._set(index: 0, value: 90)
-        encoded._set(index: 1, value: 109)
-        encoded._set(index: 2, value: 57)
-        encoded._set(index: 3, value: 118)
-        let decoded = try #require(Base64.decode(input: encoded).getOrNull() as? kotlin.ByteArray)
+        let encoded = makeByteArray([90, 109, 57, 118])
+        let decoded = try #require(Base64.decode(input: encoded).getOrNull())
         #expect(decoded.size == 3)
         #expect(decoded._get(index: 0) == 102)
         #expect(decoded._get(index: 1) == 111)
         #expect(decoded._get(index: 2) == 111)
     }
 
+    @Test
+    func testConcreteDecodeAndSliceErrorsAndByteVecRoundtrip() throws {
+        let invalidPaddingInput = makeByteArray([90, 103, 61]) // "Zg="
+        let padFailure = Base64.decode(input: invalidPaddingInput)
+        #expect(padFailure.isFailure)
+        #expect(padFailure.error is Base64.DecodeError.InvalidPadding)
+
+        let rawInput = makeByteArray([102, 111]) // "fo" -> "Zm8=" (4 bytes)
+        let smallEncodeOut = kotlin.ByteArray(size: 3)
+        let encodeTooSmall = prelude.BASE64_STANDARD.encodeSlice(input: rawInput, outputBuf: smallEncodeOut)
+        #expect(encodeTooSmall.isFailure)
+        #expect(encodeTooSmall.error is Base64.EncodeSliceError.OutputSliceTooSmall)
+
+        let exactEncodeOut = kotlin.ByteArray(size: 4)
+        let encodeOk = prelude.BASE64_STANDARD.encodeSlice(input: rawInput, outputBuf: exactEncodeOut)
+        #expect(encodeOk.isSuccess)
+        #expect(encodeOk.value == 4)
+
+        let smallDecodeOut = kotlin.ByteArray(size: 1)
+        let decodeTooSmall = prelude.BASE64_STANDARD.decodeSlice(input: exactEncodeOut, output: smallDecodeOut)
+        #expect(decodeTooSmall.isFailure)
+        #expect(decodeTooSmall.error is Base64.DecodeSliceError.OutputSliceTooSmall)
+
+        let vec = Base64.ByteVec.Companion.shared.new()
+        vec.push(value: 0x7F)
+        let vecOutcome = prelude.BASE64_STANDARD.decodeVec(input: exactEncodeOut, buffer: vec)
+        #expect(vecOutcome.isSuccess)
+        #expect(vec.size == 3)
+        #expect(vec.get(index: 0) == 0x7F)
+        #expect(vec.get(index: 1) == 102)
+        #expect(vec.get(index: 2) == 111)
+
+        let display = Base64.Base64Display.Companion.shared.new(bytes: rawInput, engine: prelude.BASE64_STANDARD)
+        #expect(display.toString() == "Zm8=")
+
+        let reader = read.DecoderReader.Companion.shared.new(
+            reader: io.ByteArrayReader(bytes: exactEncodeOut),
+            engine: prelude.BASE64_STANDARD
+        )
+        let streamDecoded = kotlin.ByteArray(size: 4)
+        let readRes = reader.read(buffer: streamDecoded, offset: 0, length: 4)
+        #expect(readRes.isSuccess)
+        #expect(readRes.value == 2)
+        #expect(streamDecoded._get(index: 0) == 102)
+        #expect(streamDecoded._get(index: 1) == 111)
+    }
+
+    private func makeByteArray(_ bytes: [Int8]) -> kotlin.ByteArray {
+        let array = kotlin.ByteArray(size: Int32(bytes.count))
+        for (idx, byte) in bytes.enumerated() {
+            array._set(index: Int32(idx), value: byte)
+        }
+        return array
+    }
 }

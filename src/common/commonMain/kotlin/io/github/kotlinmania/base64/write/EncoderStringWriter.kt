@@ -5,6 +5,8 @@ import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeEstimate
 import io.github.kotlinmania.base64.engine.Engine
 import io.github.kotlinmania.base64.io.ByteWriter
+import io.github.kotlinmania.base64.io.StreamIoCountResult
+import io.github.kotlinmania.base64.io.StreamIoUnitResult
 
 /**
  * An abstraction around consuming [String]s produced by base64 encoding.
@@ -41,7 +43,7 @@ private class Utf8SingleCodeUnitWriter<S : StrConsumer>(
         buffer: ByteArray,
         offset: Int,
         length: Int,
-    ): Result<Int> {
+    ): StreamIoCountResult {
         // Because we expect all input to be valid utf-8 individual bytes, we can encode any buffer
         // length
         strConsumer.consume(
@@ -51,7 +53,7 @@ private class Utf8SingleCodeUnitWriter<S : StrConsumer>(
                 throwOnInvalidSequence = true,
             ),
         )
-        return Result.success(length)
+        return StreamIoCountResult.ok(length)
     }
 }
 
@@ -65,6 +67,7 @@ private class Utf8SingleCodeUnitWriter<S : StrConsumer>(
  * Because it has to validate that the base64 is UTF-8, it is about 80% as fast as writing plain
  * bytes to a [ByteWriter].
  */
+// generic by design: parameterized by Engine types and concrete StrConsumer so intoInner() preserves S.
 public class EncoderStringWriter<C : Config, D : DecodeEstimate, S : StrConsumer> private constructor(
     private val encoder: EncoderWriter<C, D, Utf8SingleCodeUnitWriter<S>>,
 ) : ByteWriter {
@@ -72,9 +75,9 @@ public class EncoderStringWriter<C : Config, D : DecodeEstimate, S : StrConsumer
         buffer: ByteArray,
         offset: Int,
         length: Int,
-    ): Result<Int> = encoder.write(buffer, offset, length)
+    ): StreamIoCountResult = encoder.write(buffer, offset, length)
 
-    override fun flush(): Result<Unit> = encoder.flush()
+    override fun flush(): StreamIoUnitResult = encoder.flush()
 
     /**
      * Encode all remaining buffered data, including any trailing incomplete input triples and

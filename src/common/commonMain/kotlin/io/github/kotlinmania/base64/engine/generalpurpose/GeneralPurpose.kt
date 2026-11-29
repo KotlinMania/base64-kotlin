@@ -2,9 +2,11 @@ package io.github.kotlinmania.base64.engine.generalpurpose
 
 import io.github.kotlinmania.base64.alphabet.Alphabet
 import io.github.kotlinmania.base64.engine.Config
-import io.github.kotlinmania.base64.engine.DecodeMetadata
+import io.github.kotlinmania.base64.engine.DecodeMetadataResult
 import io.github.kotlinmania.base64.engine.DecodePaddingMode
 import io.github.kotlinmania.base64.engine.Engine
+import io.github.kotlinmania.rustlang.core.fmt.DebugStruct
+import io.github.kotlinmania.rustlang.core.num.saturatingSub
 import io.github.kotlinmania.base64.alphabet.STANDARD as STANDARD_ALPHABET
 import io.github.kotlinmania.base64.alphabet.URL_SAFE as URL_SAFE_ALPHABET
 
@@ -16,17 +18,28 @@ internal const val INVALID_VALUE: Int = 255
  * It uses no vector CPU instructions, so it works on every Kotlin target, and it is not
  * constant-time. For cryptographic keys, prefer a constant-time engine when one is available.
  */
-public class GeneralPurpose(
-    alphabet: Alphabet,
+public class GeneralPurpose private constructor(
+    private val encodeTable: ByteArray,
+    internal val decodeTable: IntArray,
     private val config: GeneralPurposeConfig,
 ) : Engine<GeneralPurposeConfig, GeneralPurposeEstimate> {
-    private val encodeTable: ByteArray = encodeTable(alphabet)
-    internal val decodeTable: IntArray = decodeTable(alphabet)
+    public constructor(
+        alphabet: Alphabet,
+        config: GeneralPurposeConfig,
+    ) : this(
+        encodeTable = encodeTable(alphabet),
+        decodeTable = decodeTable(alphabet),
+        config = config,
+    )
 
     override fun internalEncode(input: ByteArray, output: ByteArray): Int {
         var inputIndex = 0
         var outputIndex = 0
-        val lastFastIndex = (input.size - (BLOCKS_PER_FAST_LOOP * 6 + 2)).coerceAtLeast(0)
+        val lastFastIndex =
+            input.size
+                .toUInt()
+                .saturatingSub((BLOCKS_PER_FAST_LOOP * 6 + 2).toUInt())
+                .toInt()
 
         if (lastFastIndex > 0) {
             while (inputIndex <= lastFastIndex) {
@@ -122,7 +135,7 @@ public class GeneralPurpose(
         input: ByteArray,
         output: ByteArray,
         decodeEstimate: GeneralPurposeEstimate,
-    ): Result<DecodeMetadata> =
+    ): DecodeMetadataResult =
         decodeHelper(
             input = input,
             estimate = decodeEstimate,
@@ -133,6 +146,27 @@ public class GeneralPurpose(
         )
 
     override fun config(): GeneralPurposeConfig = config
+
+    public fun clone(): GeneralPurpose =
+        GeneralPurpose(
+            encodeTable = encodeTable.copyOf(),
+            decodeTable = decodeTable.copyOf(),
+            config = config.clone(),
+        )
+
+    public fun fmt(f: StringBuilder) {
+        DebugStruct(f, "GeneralPurpose")
+            .field("encodeTable", encodeTable.contentToString())
+            .field("decodeTable", decodeTable.contentToString())
+            .field("config", config)
+            .finish()
+    }
+
+    override fun toString(): String {
+        val out = StringBuilder()
+        fmt(out)
+        return out.toString()
+    }
 
     public companion object {
         /** Create a [GeneralPurpose] engine from an [Alphabet]. */
@@ -190,6 +224,21 @@ public class GeneralPurposeConfig(
             decodePaddingMode = mode,
         )
 
+    public fun clone(): GeneralPurposeConfig =
+        GeneralPurposeConfig(
+            shouldEncodePadding = shouldEncodePadding,
+            decodeAllowTrailingBits = decodeAllowTrailingBits,
+            decodePaddingMode = decodePaddingMode,
+        )
+
+    public fun fmt(f: StringBuilder) {
+        DebugStruct(f, "GeneralPurposeConfig")
+            .field("encodePadding", shouldEncodePadding)
+            .field("decodeAllowTrailingBits", decodeAllowTrailingBits)
+            .field("decodePaddingMode", decodePaddingMode)
+            .finish()
+    }
+
     override fun encodePadding(): Boolean = shouldEncodePadding
 
     override fun equals(other: Any?): Boolean {
@@ -207,12 +256,11 @@ public class GeneralPurposeConfig(
         return result
     }
 
-    override fun toString(): String =
-        "GeneralPurposeConfig(" +
-            "encodePadding=$shouldEncodePadding, " +
-            "decodeAllowTrailingBits=$decodeAllowTrailingBits, " +
-            "decodePaddingMode=$decodePaddingMode" +
-            ")"
+    override fun toString(): String {
+        val out = StringBuilder()
+        fmt(out)
+        return out.toString()
+    }
 }
 
 /** Include padding bytes when encoding and require canonical padding when decoding. */

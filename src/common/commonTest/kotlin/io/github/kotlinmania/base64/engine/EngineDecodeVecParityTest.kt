@@ -1,5 +1,6 @@
 package io.github.kotlinmania.base64.engine
 
+import io.github.kotlinmania.base64.ByteVec
 import io.github.kotlinmania.base64.DecodeError
 import io.github.kotlinmania.base64.DecodeSliceError
 import io.github.kotlinmania.base64.decodeEngineVec
@@ -14,7 +15,7 @@ class EngineDecodeVecParityTest {
     @Test
     fun customEngineFailureRetainsPrefixExpandsToEstimateAndPreservesPartialWrites() {
         val expectedError = DecodeError.InvalidByte(3, '!'.code.toByte())
-        val buffer = mutableListOf<Byte>(0x7A, 0x7B)
+        val buffer = ByteVec.fromBytes(byteArrayOf(0x7A, 0x7B))
         var observedDuringDecode: List<Byte>? = null
 
         val engine =
@@ -25,7 +26,7 @@ class EngineDecodeVecParityTest {
                     output[0] = 0x11
                     output[1] = 0x22
                     output[4] = 0x55
-                    Result.failure(DecodeSliceError.DecodeErrorVariant(expectedError))
+                    DecodeMetadataResult.failure(DecodeSliceError.DecodeErrorVariant(expectedError))
                 },
             )
 
@@ -39,13 +40,13 @@ class EngineDecodeVecParityTest {
         )
         assertEquals(
             listOf<Byte>(0x7A, 0x7B, 0x11, 0x22, 0, 0, 0x55, 0),
-            buffer,
+            buffer.toList(),
         )
     }
 
     @Test
     fun customEngineSuccessTruncatesEstimateTailAndHandlesEmptyInputWithPrefix() {
-        val buffer = mutableListOf<Byte>(0x0A, 0x0B, 0x0C)
+        val buffer = ByteVec.fromBytes(byteArrayOf(0x0A, 0x0B, 0x0C))
         var observedSizeDuringDecode = -1
 
         val engine =
@@ -57,7 +58,7 @@ class EngineDecodeVecParityTest {
                     output[1] = 0x32
                     output[2] = 0x33
                     output[3] = 0x34
-                    Result.success(DecodeMetadata.new(decodedBytes = 4, paddingIndex = null))
+                    DecodeMetadataResult.ok(DecodeMetadata.new(decodedBytes = 4, paddingIndex = null))
                 },
             )
 
@@ -67,17 +68,17 @@ class EngineDecodeVecParityTest {
         assertEquals(12, observedSizeDuringDecode)
         assertEquals(
             listOf<Byte>(0x0A, 0x0B, 0x0C, 0x31, 0x32, 0x33, 0x34),
-            buffer,
+            buffer.toList(),
         )
 
-        val prefixedEmpty = mutableListOf<Byte>(0x41, 0x42)
+        val prefixedEmpty = ByteVec.fromBytes(byteArrayOf(0x41, 0x42))
         assertTrue(STANDARD.decodeVec(byteArrayOf(), prefixedEmpty).isSuccess)
-        assertEquals(listOf<Byte>(0x41, 0x42), prefixedEmpty)
+        assertEquals(listOf<Byte>(0x41, 0x42), prefixedEmpty.toList())
     }
 
     @Test
     fun standardEngineInvalidSuffixAndMidStreamInvalidBytePreserveDecodedQuadsAndZeroTail() {
-        val suffixFailureBuffer = mutableListOf<Byte>(0x5A, 0x5B)
+        val suffixFailureBuffer = ByteVec.fromBytes(byteArrayOf(0x5A, 0x5B))
         val suffixResult = STANDARD.decodeVec("Zm9v/x==".encodeToByteArray(), suffixFailureBuffer)
 
         assertEquals(
@@ -95,10 +96,10 @@ class EngineDecodeVecParityTest {
                 0,
                 0,
             ),
-            suffixFailureBuffer,
+            suffixFailureBuffer.toList(),
         )
 
-        val midStreamBuffer = mutableListOf<Byte>(0x10)
+        val midStreamBuffer = ByteVec.fromBytes(byteArrayOf(0x10))
         val midStreamResult = STANDARD.decodeVec("Zm9vYm*rZg==".encodeToByteArray(), midStreamBuffer)
 
         assertEquals(
@@ -118,10 +119,10 @@ class EngineDecodeVecParityTest {
                 0,
                 0,
             ),
-            midStreamBuffer,
+            midStreamBuffer.toList(),
         )
 
-        val wrapperBuffer = mutableListOf<Byte>(0x20)
+        val wrapperBuffer = ByteVec.fromBytes(byteArrayOf(0x20))
         val wrapperResult = decodeEngineVec("Zm9v/x==".encodeToByteArray(), wrapperBuffer, STANDARD)
         assertEquals(
             DecodeError.InvalidLastSymbol(5, 'x'.code.toByte()),
@@ -137,19 +138,19 @@ class EngineDecodeVecParityTest {
                 0,
                 0,
             ),
-            wrapperBuffer,
+            wrapperBuffer.toList(),
         )
     }
 
     @Test
     fun outputSliceTooSmallThrownCallbackAndLengthOverflowMatchSourceOrder() {
-        val tooSmallBuffer = mutableListOf<Byte>(0x01)
+        val tooSmallBuffer = ByteVec.fromBytes(byteArrayOf(0x01))
         val tooSmallEngine =
             StubEngine(
                 estimatedDecodedLen = 3,
                 onDecode = { _, output, _ ->
                     output[0] = 0x61
-                    Result.failure(DecodeSliceError.OutputSliceTooSmall)
+                    DecodeMetadataResult.failure(DecodeSliceError.OutputSliceTooSmall)
                 },
             )
 
@@ -158,9 +159,9 @@ class EngineDecodeVecParityTest {
                 tooSmallEngine.decodeVec("AAAA".encodeToByteArray(), tooSmallBuffer)
             }
         assertEquals("ByteArray is sized conservatively", tooSmallError.message)
-        assertEquals(listOf<Byte>(0x01, 0x61, 0, 0), tooSmallBuffer)
+        assertEquals(listOf<Byte>(0x01, 0x61, 0, 0), tooSmallBuffer.toList())
 
-        val callbackBuffer = mutableListOf<Byte>(0x02)
+        val callbackBuffer = ByteVec.fromBytes(byteArrayOf(0x02))
         val sentinel = CallbackSentinelException("unexpected callback failure")
         val throwingEngine =
             StubEngine(
@@ -176,9 +177,9 @@ class EngineDecodeVecParityTest {
                 throwingEngine.decodeVec("AAAA".encodeToByteArray(), callbackBuffer)
             }
         assertSame(sentinel, thrown)
-        assertEquals(listOf<Byte>(0x02, 0x77, 0, 0), callbackBuffer)
+        assertEquals(listOf<Byte>(0x02, 0x77, 0, 0), callbackBuffer.toList())
 
-        val overflowBuffer = mutableListOf<Byte>(0x03)
+        val overflowBuffer = ByteVec.fromBytes(byteArrayOf(0x03))
         val overflowEngine =
             StubEngine(
                 estimatedDecodedLen = Int.MAX_VALUE,
@@ -192,7 +193,7 @@ class EngineDecodeVecParityTest {
                 overflowEngine.decodeVec("AAAA".encodeToByteArray(), overflowBuffer)
             }
         assertEquals("Overflow when calculating output buffer length", overflowError.message)
-        assertEquals(listOf<Byte>(0x03), overflowBuffer)
+        assertEquals(listOf<Byte>(0x03), overflowBuffer.toList())
     }
 
     private class CallbackSentinelException(
@@ -211,7 +212,7 @@ class EngineDecodeVecParityTest {
 
     private class StubEngine(
         private val estimatedDecodedLen: Int,
-        private val onDecode: (ByteArray, ByteArray, FixedEstimate) -> Result<DecodeMetadata>,
+        private val onDecode: (ByteArray, ByteArray, FixedEstimate) -> DecodeMetadataResult,
     ) : Engine<Config, FixedEstimate> {
         override fun internalEncode(
             input: ByteArray,
@@ -224,7 +225,7 @@ class EngineDecodeVecParityTest {
             input: ByteArray,
             output: ByteArray,
             decodeEstimate: FixedEstimate,
-        ): Result<DecodeMetadata> = onDecode(input, output, decodeEstimate)
+        ): DecodeMetadataResult = onDecode(input, output, decodeEstimate)
 
         override fun config(): Config = NoPadStubConfig
     }

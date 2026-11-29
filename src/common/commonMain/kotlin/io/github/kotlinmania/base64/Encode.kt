@@ -5,6 +5,71 @@ import io.github.kotlinmania.base64.engine.Config
 import io.github.kotlinmania.base64.engine.DecodeEstimate
 import io.github.kotlinmania.base64.engine.Engine
 import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
+import io.github.kotlinmania.rustlang.core.fmt.DebugTuple
+import io.github.kotlinmania.rustlang.core.num.checkedAdd
+import io.github.kotlinmania.rustlang.core.num.checkedMul
+
+/** Outcome of encoding bytes into a caller-supplied [ByteArray] slice. */
+public class EncodeSliceResult internal constructor(
+    public val value: Int?,
+    public val error: EncodeSliceError?,
+) {
+    init {
+        require((value == null) != (error == null)) {
+            "EncodeSliceResult must carry exactly one of value or error"
+        }
+    }
+
+    public val isSuccess: Boolean
+        get() = error == null
+
+    public val isFailure: Boolean
+        get() = error != null
+
+    public fun isOk(): Boolean = error == null
+
+    public fun isErr(): Boolean = error != null
+
+    public fun getOrNull(): Int? = value
+
+    public fun errorOrNull(): EncodeSliceError? = error
+
+    public fun exceptionOrNull(): EncodeSliceError? = error
+
+    public fun getOrThrow(): Int {
+        val currentValue = value
+        if (currentValue != null) return currentValue
+        val err = checkNotNull(error)
+        throw Base64Exception(err.toString(), err)
+    }
+
+    public fun unwrap(): Int = getOrThrow()
+
+    public fun unwrapErr(): EncodeSliceError =
+        error ?: throw IllegalStateException("called unwrapErr on a successful EncodeSliceResult: $value")
+
+    internal inline fun getOrElse(onFailure: (EncodeSliceError) -> Int): Int {
+        val currentValue = value
+        if (currentValue != null) return currentValue
+        return onFailure(checkNotNull(error))
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is EncodeSliceResult) return false
+        return value == other.value && error == other.error
+    }
+
+    override fun hashCode(): Int = 31 * (value ?: 0) + (error?.hashCode() ?: 0)
+
+    override fun toString(): String = if (value != null) "Ok($value)" else "Err($error)"
+
+    public companion object {
+        public fun ok(value: Int): EncodeSliceResult = EncodeSliceResult(value, null)
+
+        public fun failure(error: EncodeSliceError): EncodeSliceResult = EncodeSliceResult(null, error)
+    }
+}
 
 /**
  * Encode arbitrary octets as base64 using the standard engine.
@@ -45,10 +110,10 @@ public fun <C : Config, D : DecodeEstimate> encodeEngineSlice(
     input: ByteArray,
     outputBuf: ByteArray,
     engine: Engine<C, D>,
-): Result<Int> = engine.encodeSlice(input, outputBuf)
+): EncodeSliceResult = engine.encodeSlice(input, outputBuf)
 
 /**
- * B64-encode and pad (if configured).
+ * Base64-encode and pad (if configured).
  *
  * This helper exists to avoid recalculating encodedSize, which is relatively expensive on short
  * inputs.
@@ -76,10 +141,9 @@ internal fun <C : Config, D : DecodeEstimate> encodeWithPadding(
             0
         }
 
-    val encodedBytes = b64BytesWritten + paddingBytes
-    if (encodedBytes < b64BytesWritten) {
-        throw IllegalStateException("Int overflow when calculating b64 length")
-    }
+    val encodedBytes =
+        b64BytesWritten.checkedAdd(paddingBytes)
+            ?: throw IllegalStateException("Int overflow when calculating b64 length")
 
     check(expectedEncodedSize == encodedBytes)
 }
@@ -88,37 +152,26 @@ internal fun <C : Config, D : DecodeEstimate> encodeWithPadding(
  * Calculate the base64 encoded length for a given input length, optionally including any
  * appropriate padding bytes.
  *
- * Returns `null` if the encoded length can't be represented in `Int`. This will happen for
+ * Returns `null` if the encoded length cannot be represented in `Int`. This will happen for
  * input lengths in approximately the top quarter of the range of `Int`.
  */
 public fun encodedLen(bytesLen: Int, padding: Boolean): Int? {
     val rem = bytesLen % 3
 
     val completeInputChunks = bytesLen / 3
-    // checked multiply: fail if the result overflows Int
-    val completeChunkOutput =
-        if (completeInputChunks <= Int.MAX_VALUE / 4) {
-            completeInputChunks * 4
-        } else {
-            return null
-        }
+    val completeChunkOutput = completeInputChunks.checkedMul(4) ?: return null
 
     return if (rem > 0) {
         if (padding) {
-            if (completeChunkOutput <= Int.MAX_VALUE - 4) completeChunkOutput + 4 else null
+            completeChunkOutput.checkedAdd(4)
         } else {
             val encodedRem =
                 when (rem) {
                     1 -> 2
-
                     // only other possible remainder is 2
                     else -> 3
                 }
-            if (completeChunkOutput <= Int.MAX_VALUE - encodedRem) {
-                completeChunkOutput + encodedRem
-            } else {
-                null
-            }
+            completeChunkOutput.checkedAdd(encodedRem)
         }
     } else {
         completeChunkOutput
@@ -145,13 +198,25 @@ internal fun addPadding(unpaddedOutputLen: Int, output: ByteArray, outputOffset:
 }
 
 /** Errors that can occur while encoding into a slice. */
-public sealed class EncodeSliceError : Exception() {
+public sealed class EncodeSliceError {
+    public abstract val message: String
+
     /** The provided slice is too small. */
-    public object OutputSliceTooSmall : EncodeSliceError() {
+    public data object OutputSliceTooSmall : EncodeSliceError() {
         override val message: String = "Output slice too small"
+
+        override fun toString(): String = message
     }
 
-    override fun toString(): String = message ?: super.toString()
+    public fun clone(): EncodeSliceError = OutputSliceTooSmall
 
-    internal fun fmt(): String = toString()
+    public fun fmt(f: StringBuilder) {
+        f.append(message)
+    }
+
+    public fun debugFmt(f: StringBuilder) {
+        DebugTuple(f, "OutputSliceTooSmall").finish()
+    }
+
+    override fun toString(): String = message
 }
