@@ -1,8 +1,8 @@
 # port-lint Proposed Changes
 
-**Generated:** 2026-10-21
+**Generated:** 2026-11-28
 **Source:** tmp/base64/src
-**Target:** src/commonMain/kotlin
+**Target:** src/common
 
 These are review proposals only. They are emitted when a Rust -> Kotlin pair matches only after fallback normalization, so the existing `port-lint` header is not an exact provenance match.
 
