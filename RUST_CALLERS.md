@@ -16,15 +16,15 @@ For every Rust crate this repo owns (under `tmp/`), this file lists every **cros
 
 | package | module | inbound use sites | distinct caller crates | distinct caller repos | codex sites |
 |---|---|---:|---:|---:|---:|
-| `base64` | `base64` | 146 | 30 | 13 | 102 |
+| `base64` | `base64` | 155 | 34 | 17 | 102 |
 
 ## `base64`
 
-### Inbound symbols (16 distinct, 146 total `use` sites)
+### Inbound symbols (17 distinct, 155 total `use` sites)
 
 Sorted by codex demand, then total demand. The first symbols are the priority queue for porting `base64`.
 
-#### `base64::Engine` — 78 site(s) (65 codex, 13 other, 23 caller crates)
+#### `base64::Engine` — 84 site(s) (65 codex, 19 other, 27 caller crates)
 
 - ✅ `codex-kotlin/app_test_support` `auth_fixtures.rs:5` — `use base64::Engine`
 - ✅ `codex-kotlin/codex-agent-identity` `src/lib.rs:6` — `use base64::Engine as _`
@@ -38,7 +38,7 @@ Sorted by codex demand, then total demand. The first symbols are the priority qu
 - ✅ `codex-kotlin/codex-app-server` `tests/common/auth_fixtures.rs:5` — `use base64::Engine`
 - ✅ `codex-kotlin/codex-app-server` `tests/suite/v2/command_exec.rs:6` — `use base64::Engine`
 - ✅ `codex-kotlin/codex-app-server` `tests/suite/v2/connection_handling_websocket.rs:7` — `use base64::Engine`
-- _… and 66 more site(s)._
+- _… and 72 more site(s)._
 
 #### `base64::engine::general_purpose::STANDARD` — 29 site(s) (27 codex, 2 other, 11 caller crates)
 
@@ -67,13 +67,15 @@ Sorted by codex demand, then total demand. The first symbols are the priority qu
 - ✅ `codex-kotlin/codex-device-key` `src/lib.rs:3` — `use base64::engine::general_purpose::URL_SAFE_NO_PAD`
 - ✅ `codex-kotlin/codex-login` `tests/suite/device_code_login.rs:5` — `use base64::engine::general_purpose::URL_SAFE_NO_PAD`
 
-#### `base64::prelude::BASE64_STANDARD` — 8 site(s) (1 codex, 7 other, 6 caller crates)
+#### `base64::prelude::BASE64_STANDARD` — 10 site(s) (1 codex, 9 other, 7 caller crates)
 
 - ✅ `codex-kotlin/codex-config` `src/loader/macos.rs:6` — `use base64::prelude::BASE64_STANDARD`
 - `age-kotlin/age` `src/primitives/armor.rs:1` — `use base64::prelude::BASE64_STANDARD`
 - `age-kotlin/age` `src/ssh/identity.rs:6` — `use base64::prelude::BASE64_STANDARD`
 - `age-kotlin/age` `src/ssh/recipient.rs:9` — `use base64::prelude::BASE64_STANDARD`
 - `crossterm-kotlin/crossterm` `src/clipboard.rs:1` — `use base64::prelude::BASE64_STANDARD`
+- `parquet-kotlin/parquet` `src/arrow/schema/mod.rs:21` — `use base64::prelude::BASE64_STANDARD`
+- `parquet-kotlin/parquet` `src/record/api.rs:798` — `use base64::prelude::BASE64_STANDARD`
 - `reqwest-kotlin/reqwest` `src/util.rs:9` — `use base64::prelude::BASE64_STANDARD`
 - `rmcp-kotlin/rmcp` `src/model/prompt.rs:140` — `use base64::prelude::BASE64_STANDARD`
 - `wiremock-kotlin/wiremock` `src/matchers.rs:12` — `use base64::prelude::BASE64_STANDARD`
@@ -132,6 +134,10 @@ Sorted by codex demand, then total demand. The first symbols are the priority qu
 #### `base64::engine::general_purpose::GeneralPurposeConfig` — 1 site(s) (0 codex, 1 other, 1 caller crates)
 
 - `tonic-kotlin/tonic` `src/util.rs:7` — `use base64::engine::general_purpose::GeneralPurposeConfig`
+
+#### `base64::engine::general_purpose::STANDARD_NO_PAD` — 1 site(s) (0 codex, 1 other, 1 caller crates)
+
+- `base64ct-kotlin/base64ct` `tests/proptests.rs:165` — `use base64::engine::general_purpose::STANDARD_NO_PAD`
 
 #### `base64::write::EncoderWriter` — 1 site(s) (0 codex, 1 other, 1 caller crates)
 
