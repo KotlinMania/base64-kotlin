@@ -31,6 +31,7 @@ import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.Sync;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.api.tasks.TaskProvider;
+import org.gradle.api.tasks.testing.AbstractTestTask;
 import org.gradle.api.tasks.testing.Test;
 import org.gradle.process.ExecOperations;
 
@@ -951,9 +952,7 @@ public final class FfiBuildSupport {
                     task.into(rootProject.getLayout().getBuildDirectory().dir("js/node_modules/" + ffiNpmPackage));
                 }
             );
-            project.getTasks()
-                .matching(t -> t.getName().startsWith("jsNodeTest"))
-                .configureEach(t -> t.dependsOn(copyNodeFfi));
+            configureNodeTestCopy(project, copyNodeFfi, List.of("jsNode"));
         }
 
         if (hasWasmTarget(project)) {
@@ -971,10 +970,17 @@ public final class FfiBuildSupport {
                     task.into(rootProject.getLayout().getBuildDirectory().dir("wasm/node_modules/" + ffiNpmPackage));
                 }
             );
-            project.getTasks()
-                .matching(t -> t.getName().startsWith("wasmJsNodeTest") || t.getName().startsWith("wasmWasiNodeTest"))
-                .configureEach(t -> t.dependsOn(copyWasmNodeFfi));
+            configureNodeTestCopy(project, copyWasmNodeFfi, List.of("wasmJsNode", "wasmWasiNode"));
         }
+    }
+
+    private static void configureNodeTestCopy(Project project, TaskProvider<Copy> copyTask, List<String> runnerPrefixes) {
+        // KGP names a Node feature test <target>NodeFeature<name>Test.
+        project.getTasks().withType(AbstractTestTask.class).matching(task -> {
+            String name = task.getName();
+            return runnerPrefixes.stream().anyMatch(prefix -> name.startsWith(prefix + "Test")
+                || (name.startsWith(prefix + "Feature") && name.endsWith("Test")));
+        }).configureEach(task -> task.dependsOn(copyTask));
     }
 
     private static boolean hasJsTarget(Project project) {
@@ -1042,9 +1048,7 @@ public final class FfiBuildSupport {
                             task.into(rootProject.getLayout().getBuildDirectory().dir("js/node_modules/@kotlinmania/" + ibFfiLower + "-native-bindings"));
                         }
                     );
-                    project.getTasks()
-                        .matching(t -> t.getName().startsWith("jsNodeTest"))
-                        .configureEach(t -> t.dependsOn(copyIbNode));
+                    configureNodeTestCopy(project, copyIbNode, List.of("jsNode"));
                 }
                 if (wasmEnabled) {
                     TaskProvider<Copy> copyIbWasmNode = project.getTasks().register(
@@ -1061,9 +1065,7 @@ public final class FfiBuildSupport {
                             task.into(rootProject.getLayout().getBuildDirectory().dir("wasm/node_modules/@kotlinmania/" + ibFfiLower + "-native-bindings"));
                         }
                     );
-                    project.getTasks()
-                        .matching(t -> t.getName().startsWith("wasmJsNodeTest") || t.getName().startsWith("wasmWasiNodeTest"))
-                        .configureEach(t -> t.dependsOn(copyIbWasmNode));
+                    configureNodeTestCopy(project, copyIbWasmNode, List.of("wasmJsNode", "wasmWasiNode"));
                 }
             }
         }

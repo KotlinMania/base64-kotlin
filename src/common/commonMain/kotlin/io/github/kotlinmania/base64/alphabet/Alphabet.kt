@@ -1,373 +1,216 @@
 // port-lint: source alphabet.rs
-// Provides [Alphabet] and constants for alphabets commonly used in the wild.
+@file:OptIn(ExperimentalUnsignedTypes::class)
 
 package io.github.kotlinmania.base64.alphabet
 
-import io.github.kotlinmania.base64.Base64Exception
 import io.github.kotlinmania.base64.PAD_BYTE
-import io.github.kotlinmania.rustlang.core.fmt.DebugStruct
-import io.github.kotlinmania.rustlang.core.fmt.DebugTuple
+import io.github.kotlinmania.rustlang.core.error.Error
+import io.github.kotlinmania.rustlang.core.result.Result
+import io.github.kotlinmania.rustlang.core.str.fromUtf8
 
-private const val ALPHABET_SIZE: Int = 64
+// Provides [Alphabet] and constants for alphabets commonly used in the wild.
 
-/**
- * Outcome of constructing an [Alphabet] from a [String].
- */
-public class AlphabetParseResult internal constructor(
-    public val value: Alphabet?,
-    public val error: ParseAlphabetError?,
-) {
-    init {
-        require((value == null) != (error == null)) {
-            "AlphabetParseResult must carry exactly one of value or error"
-        }
-    }
-
-    public val isSuccess: Boolean
-        get() = error == null
-
-    public val isFailure: Boolean
-        get() = error != null
-
-    public fun isOk(): Boolean = error == null
-
-    public fun isErr(): Boolean = error != null
-
-    public fun getOrNull(): Alphabet? = value
-
-    public fun errorOrNull(): ParseAlphabetError? = error
-
-    public fun exceptionOrNull(): ParseAlphabetError? = error
-
-    public fun getOrThrow(): Alphabet {
-        val currentValue = value
-        if (currentValue != null) return currentValue
-        val err = checkNotNull(error)
-        throw Base64Exception(err.toString(), err)
-    }
-
-    public fun unwrap(): Alphabet = getOrThrow()
-
-    public fun unwrapErr(): ParseAlphabetError =
-        error ?: throw IllegalStateException("called unwrapErr on a successful AlphabetParseResult: $value")
-
-    internal inline fun getOrElse(onFailure: (ParseAlphabetError) -> Alphabet): Alphabet {
-        val currentValue = value
-        if (currentValue != null) return currentValue
-        return onFailure(checkNotNull(error))
-    }
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is AlphabetParseResult) return false
-        return value == other.value && error == other.error
-    }
-
-    override fun hashCode(): Int {
-        var result = value?.hashCode() ?: 0
-        result = 31 * result + (error?.hashCode() ?: 0)
-        return result
-    }
-
-    override fun toString(): String =
-        if (value != null) "Ok($value)" else "Err($error)"
-
-    public companion object {
-        public fun ok(value: Alphabet): AlphabetParseResult = AlphabetParseResult(value, null)
-
-        public fun failure(error: ParseAlphabetError): AlphabetParseResult = AlphabetParseResult(null, error)
-    }
-}
+public val ALPHABET_SIZE: Int = 64
 
 /**
  * An alphabet defines the 64 ASCII characters (symbols) used for base64.
  *
  * Common alphabets are provided as constants, and custom alphabets
- * can be made via [Alphabet.new] or the [Alphabet.tryFrom] companion.
+ * can be made via `fromStr` or the `TryFrom<String>` implementation.
  *
  * # Examples
  *
  * Building and using a custom Alphabet:
  *
  * ```kotlin
- * val custom = Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").getOrThrow()
+ * import base64.alphabet.Alphabet
+ * import base64.engine.GeneralPurpose
+ * import base64.engine.generalpurpose.PAD
  *
- * val engine = GeneralPurpose(custom, PAD)
+ * val custom = Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").unwrap()
+ * val engine = GeneralPurpose.new(custom, PAD)
  * ```
  *
- * Building a top-level constant:
+ * Building a const:
  *
  * ```kotlin
- * import io.github.kotlinmania.base64.alphabet.Alphabet
+ * import base64.alphabet.Alphabet
+ * import io.github.kotlinmania.rustlang.core.result.Result
  *
- * val CUSTOM: Alphabet =
- *     Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").getOrThrow()
+ * var CUSTOM: Alphabet = run {
+ *     val matchVal = Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+ *     when (matchVal) { is Result.Ok -> {
+ *         val x = matchVal.okValue()
+ *         x
+ *     }; is Result.Err -> {
+ *         error("creation of alphabet failed")
+ *     } }
+ * }
  * ```
  *
  * Building lazily:
  *
  * ```kotlin
- * import io.github.kotlinmania.base64.alphabet.Alphabet
+ * import base64.alphabet.Alphabet
+ * import base64.engine.GeneralPurposeConfig
+ * import base64.engine.generalpurpose.GeneralPurpose
+ * import oncecell.sync.Lazy
  *
- * val CUSTOM: Alphabet by lazy {
- *     Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").getOrThrow()
- * }
+ * var CUSTOM: Lazy<Alphabet> = Lazy.new({ Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").unwrap() })
  * ```
  */
-// Lifted from upstream attributes: derives Clone, Debug, Eq, PartialEq.
-public class Alphabet internal constructor(
-    internal val symbols: ByteArray,
+public open class Alphabet(
+    public var symbols: UByteArray,
 ) {
+    public open fun clone(): Alphabet = Alphabet(symbols)
+
     /**
-     * Create a String from the symbols in the [Alphabet].
+     * Create a `String` from the symbols in the `Alphabet`
      */
-    public fun asString(): String = symbols.decodeToString(throwOnInvalidSequence = true)
-
-    /** Create a String from the symbols in the [Alphabet]. */
-    public fun asStr(): String = asString()
-
-    /** Create a copy of this [Alphabet]. */
-    public fun clone(): Alphabet = Alphabet(symbols.copyOf())
-
-    /** Render structured debug output into [f]. */
-    public fun fmt(f: StringBuilder) {
-        DebugStruct(f, "Alphabet")
-            .field("symbols", asStr())
-            .finish()
-    }
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is Alphabet) return false
-        return symbols.contentEquals(other.symbols)
-    }
-
-    override fun hashCode(): Int = symbols.contentHashCode()
-
-    override fun toString(): String {
-        val out = StringBuilder()
-        fmt(out)
-        return out.toString()
-    }
+    public open fun asStr(): String = fromUtf8(this.symbols.asList()).unwrap()
 
     public companion object {
         /**
-         * Performs no checks so that it can match the upstream constant-construction shape.
+         * Performs no checks so that it can be const.
          * Used only for known-valid strings.
          */
-        private fun fromStrUnchecked(alphabet: String): Alphabet {
-            val symbols = ByteArray(ALPHABET_SIZE)
-            val sourceBytes = alphabet.encodeToByteArray()
-
-            // element-by-element copy mirroring the upstream while-loop
+        public fun fromStrUnchecked(alphabet: String): Alphabet {
+            var symbols = UByteArray(ALPHABET_SIZE) { 0u.toUByte() }
+            val sourceBytes = alphabet.encodeToByteArray().map { it.toUByte() }
+            // a way to copy that's allowed in const fn
             var index = 0
             while (index < ALPHABET_SIZE) {
                 symbols[index] = sourceBytes[index]
                 index += 1
             }
-
-            return Alphabet(symbols)
+            return Alphabet(symbols = symbols)
         }
 
         /**
-         * Create an [Alphabet] from a string of 64 unique printable ASCII bytes.
+         * Create an `Alphabet` from a string of 64 unique printable ASCII bytes.
          *
          * The `=` byte is not allowed as it is used for padding.
          */
-        public fun new(alphabet: String): AlphabetParseResult {
-            val bytes = alphabet.encodeToByteArray()
+        public fun new(alphabet: String): Result<Alphabet, ParseAlphabetError> {
+            val bytes = alphabet.encodeToByteArray().map { it.toUByte() }
             if (bytes.size != ALPHABET_SIZE) {
-                return AlphabetParseResult.failure(ParseAlphabetError.InvalidLength)
+                return Result.Err<Alphabet, ParseAlphabetError>(ParseAlphabetError.InvalidLength)
             }
-
             run {
                 var index = 0
                 while (index < ALPHABET_SIZE) {
                     val byte = bytes[index]
-
                     // must be ascii printable. 127 (DEL) is commonly considered printable
                     // for some reason but clearly unsuitable for base64.
-                    val unsigned = byte.toInt() and 0xFF
-                    if (unsigned !in 32..126) {
-                        return AlphabetParseResult.failure(ParseAlphabetError.UnprintableByte(byte))
+                    if (!(byte >= 32u.toUByte() && byte <= 126u.toUByte())) {
+                        return Result.Err<Alphabet, ParseAlphabetError>(ParseAlphabetError.UnprintableByte(byte))
                     }
                     // = is assumed to be padding, so cannot be used as a symbol
                     if (byte == PAD_BYTE) {
-                        return AlphabetParseResult.failure(ParseAlphabetError.ReservedByte(byte))
+                        return Result.Err<Alphabet, ParseAlphabetError>(ParseAlphabetError.ReservedByte(byte))
                     }
-
-                    // Check for duplicates over the 64-byte symbol table.
+                    // Check for duplicates while staying within what const allows.
+                    // It's n^2, but only over 64 hot bytes, and only once, so it's likely in the single digit
+                    // microsecond range.
                     var probeIndex = 0
                     while (probeIndex < ALPHABET_SIZE) {
                         if (probeIndex == index) {
                             probeIndex += 1
                             continue
                         }
-
                         val probeByte = bytes[probeIndex]
-
                         if (byte == probeByte) {
-                            return AlphabetParseResult.failure(ParseAlphabetError.DuplicatedByte(byte))
+                            return Result.Err<Alphabet, ParseAlphabetError>(ParseAlphabetError.DuplicatedByte(byte))
                         }
-
                         probeIndex += 1
                     }
-
                     index += 1
                 }
             }
-
-            return AlphabetParseResult.ok(fromStrUnchecked(alphabet))
+            return Result.Ok<Alphabet, ParseAlphabetError>(Alphabet.fromStrUnchecked(alphabet))
         }
 
-        /**
-         * Try to construct an [Alphabet] from a [String]. Equivalent to [new].
-         */
-        public fun tryFrom(value: String): AlphabetParseResult = new(value)
-
-        /**
-         * The standard alphabet (with `+` and `/`) specified in [RFC 4648][].
-         *
-         * [RFC 4648]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
-         */
-        public val STANDARD: Alphabet =
-            fromStrUnchecked(
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
-            )
-
-        /**
-         * The URL-safe alphabet (with `-` and `_`) specified in [RFC 4648][].
-         *
-         * [RFC 4648]: https://datatracker.ietf.org/doc/html/rfc4648#section-5
-         */
-        public val URL_SAFE: Alphabet =
-            fromStrUnchecked(
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
-            )
-
-        /**
-         * The `crypt(3)` alphabet (with `.` and `/` as the _first_ two characters).
-         *
-         * Not standardized, but folk wisdom on the net asserts that this alphabet is what crypt uses.
-         */
-        public val CRYPT: Alphabet =
-            fromStrUnchecked(
-                "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
-            )
-
-        /**
-         * The bcrypt alphabet.
-         */
-        public val BCRYPT: Alphabet =
-            fromStrUnchecked(
-                "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
-            )
-
-        /**
-         * The alphabet used in IMAP-modified UTF-7 (with `+` and `,`).
-         *
-         * See [RFC 3501](https://tools.ietf.org/html/rfc3501#section-5.1.3)
-         */
-        public val IMAP_MUTF7: Alphabet =
-            fromStrUnchecked(
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,",
-            )
-
-        /**
-         * The alphabet used in BinHex 4.0 files.
-         *
-         * See [BinHex 4.0 Definition](http://files.stairways.com/other/binhex-40-specs-info.txt)
-         */
-        public val BIN_HEX: Alphabet =
-            fromStrUnchecked(
-                "!\"#$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr",
-            )
+        public fun tryFrom(value: String): Result<Alphabet, ParseAlphabetError> = Alphabet.new(value)
     }
 }
 
 /**
- * The standard alphabet (with `+` and `/`) specified in RFC 4648.
+ * Possible errors when constructing an [Alphabet] from a `String`.
  */
-public val STANDARD: Alphabet = Alphabet.STANDARD
+public sealed class ParseAlphabetError : Error {
+    /**
+     * Alphabets must be 64 ASCII bytes
+     */
+    public data object InvalidLength : ParseAlphabetError()
+    /**
+     * All bytes must be unique
+     */
+    public data class DuplicatedByte(public var value: UByte) : ParseAlphabetError()
+    /**
+     * All bytes must be printable (in the range `[32, 126]`).
+     */
+    public data class UnprintableByte(public var value: UByte) : ParseAlphabetError()
+    /**
+     * `=` cannot be used
+     */
+    public data class ReservedByte(public var value: UByte) : ParseAlphabetError()
 
-/**
- * The URL-safe alphabet (with `-` and `_`) specified in RFC 4648.
- */
-public val URL_SAFE: Alphabet = Alphabet.URL_SAFE
+    public fun rustEquals(other: ParseAlphabetError): Boolean = this == other
 
-/** The alphabet used by crypt. */
-public val CRYPT: Alphabet = Alphabet.CRYPT
-
-/** The alphabet used by bcrypt. */
-public val BCRYPT: Alphabet = Alphabet.BCRYPT
-
-/** The alphabet used in IMAP-modified UTF-7. */
-public val IMAP_MUTF7: Alphabet = Alphabet.IMAP_MUTF7
-
-/** The alphabet used in BinHex 4.0 files. */
-public val BIN_HEX: Alphabet = Alphabet.BIN_HEX
-
-/**
- * Possible errors when constructing an [Alphabet] from a [String].
- */
-public sealed class ParseAlphabetError {
-    public abstract val message: String
-
-    /** Alphabets must be 64 ASCII bytes. */
-    public data object InvalidLength : ParseAlphabetError() {
-        override val message: String = "Invalid length - must be 64 bytes"
-
-        override fun toString(): String = message
-    }
-
-    /** All bytes must be unique. */
-    public data class DuplicatedByte(
-        public val b: Byte,
-    ) : ParseAlphabetError() {
-        override val message: String
-            get() = "Duplicated byte: ${formatPaddedHex(b)}"
-
-        override fun toString(): String = message
-    }
-
-    /** All bytes must be printable (in the range `[32, 126]`). */
-    public data class UnprintableByte(
-        public val b: Byte,
-    ) : ParseAlphabetError() {
-        override val message: String
-            get() = "Unprintable byte: ${formatPaddedHex(b)}"
-
-        override fun toString(): String = message
-    }
-
-    /** `=` cannot be used. */
-    public data class ReservedByte(
-        public val b: Byte,
-    ) : ParseAlphabetError() {
-        override val message: String
-            get() = "Reserved byte: ${formatPaddedHex(b)}"
-
-        override fun toString(): String = message
-    }
-
-    public fun fmt(f: StringBuilder) {
-        f.append(message)
-    }
-
-    public fun debugFmt(f: StringBuilder) {
+    public open fun fmt(f: StringBuilder): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
         when (this) {
-            InvalidLength -> DebugTuple(f, "InvalidLength").finish()
-            is DuplicatedByte -> DebugTuple(f, "DuplicatedByte").field(b.toInt() and 0xFF).finish()
-            is UnprintableByte -> DebugTuple(f, "UnprintableByte").field(b.toInt() and 0xFF).finish()
-            is ReservedByte -> DebugTuple(f, "ReservedByte").field(b.toInt() and 0xFF).finish()
+            ParseAlphabetError.InvalidLength -> run { f.append("Invalid length - must be 64 bytes"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+            is ParseAlphabetError.DuplicatedByte -> {
+                val (b) = this
+                run { f.append("Duplicated byte: $b"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+            }
+            is ParseAlphabetError.UnprintableByte -> {
+                val (b1) = this
+                run { f.append("Unprintable byte: $b1"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+            }
+            is ParseAlphabetError.ReservedByte -> {
+                val (b2) = this
+                run { f.append("Reserved byte: $b2"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+            }
         }
-    }
-
-    override fun toString(): String = message
 }
 
-// Format a byte as lowercase hex with two digits and a leading 0x.
-private fun formatPaddedHex(b: Byte): String {
-    val unsigned = b.toInt() and 0xFF
-    return "0x" + unsigned.toString(16).padStart(2, '0')
-}
+/**
+ * The standard alphabet (with `+` and `/`) specified in [RFC 4648][].
+ *
+ * [RFC 4648]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
+ */
+public val STANDARD: Alphabet = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+
+/**
+ * The URL-safe alphabet (with `-` and `_`) specified in [RFC 4648][].
+ *
+ * [RFC 4648]: https://datatracker.ietf.org/doc/html/rfc4648#section-5
+ */
+public val URL_SAFE: Alphabet = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+
+/**
+ * The `crypt(3)` alphabet (with `.` and `/` as the _first_ two characters).
+ *
+ * Not standardized, but folk wisdom on the net asserts that this alphabet is what crypt uses.
+ */
+public val CRYPT: Alphabet = Alphabet.fromStrUnchecked("./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+
+/**
+ * The bcrypt alphabet.
+ */
+public val BCRYPT: Alphabet = Alphabet.fromStrUnchecked("./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+
+/**
+ * The alphabet used in IMAP-modified UTF-7 (with `+` and `,`).
+ *
+ * See [RFC 3501](https://tools.ietf.org/html/rfc3501#section-5.1.3)
+ */
+public val IMAP_MUTF7: Alphabet = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,")
+
+/**
+ * The alphabet used in BinHex 4.0 files.
+ *
+ * See [BinHex 4.0 Definition](http://files.stairways.com/other/binhex-40-specs-info.txt)
+ */
+public val BIN_HEX: Alphabet = Alphabet.fromStrUnchecked("!\"#\$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr")
