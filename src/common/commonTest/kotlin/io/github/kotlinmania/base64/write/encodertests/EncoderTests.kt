@@ -9,12 +9,14 @@ import io.github.kotlinmania.base64.engine.generalpurpose.PAD
 import io.github.kotlinmania.base64.tests.randomEngine
 import io.github.kotlinmania.base64.write.encoder.BUF_SIZE
 import io.github.kotlinmania.base64.write.encoder.EncoderWriter
-import io.github.kotlinmania.rand.Rng
-import io.github.kotlinmania.rand.rngs.threadRng
+import io.github.kotlinmania.rand.rng.Rng
+import io.github.kotlinmania.rand.rng.genRange
+import io.github.kotlinmania.rand.threadRng
+import io.github.kotlinmania.rustlang.alloc.io.impls.flush
+import io.github.kotlinmania.rustlang.alloc.io.impls.write
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.alloc.vec.new
-import io.github.kotlinmania.rustlang.core.cmp.min
 import io.github.kotlinmania.rustlang.core.io.cursor.Cursor
 import io.github.kotlinmania.rustlang.core.io.error.Error
 import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
@@ -35,14 +37,18 @@ internal fun <W : Write<W>> retryInterruptedWriteAll(w: W, buf: List<UByte>): Re
     var bytesConsumed = 0
     while (bytesConsumed < buf.size) {
         val res = w.write(((buf).subList(bytesConsumed, (buf).size)))
-        when (res) { is Result.Ok -> {
+        when (res) { is Result.Ok<*, *> -> {
             val len = res.okValue()
             bytesConsumed += len
-        }; is Result.Err -> {
+        }; is Result.Err<*, *> -> {
             val e = res.errValue()
             when (e.kind()) {
-                ErrorKind.Interrupted -> { continue }
-                else -> { return Result.Err<Unit, Error>(e) }
+                ErrorKind.Interrupted -> {
+                    continue
+                }
+                else -> {
+                    return Result.Err<Unit, Error>(e)
+                }
             }
         } }
     }
@@ -70,7 +76,7 @@ internal fun doEncodeRandomConfigMatchesNormalEncode(maxInputLen: Int) {
             val streamEncoder = EncoderWriter.new(streamEncoded, engine)
             var bytesConsumed = 0
             while (bytesConsumed < origLen) {
-                val inputLen: Int = min(rng.genRange(0 until maxInputLen), origLen - bytesConsumed)
+                val inputLen: Int = minOf(rng.genRange(0 until maxInputLen), origLen - bytesConsumed)
                 // write a little bit of the data
                 streamEncoder.writeAll(((origData).asSlice().subList(bytesConsumed, bytesConsumed + inputLen))).unwrap()
                 bytesConsumed += inputLen
@@ -78,7 +84,7 @@ internal fun doEncodeRandomConfigMatchesNormalEncode(maxInputLen: Int) {
             streamEncoder.finish().unwrap()
             check(origLen == bytesConsumed)
         }
-        check(normalEncoded == fromUtf8(streamEncoded).unwrap())
+        check(normalEncoded == fromUtf8(streamEncoded.asSlice()).unwrap())
     }
 }
 
@@ -375,7 +381,7 @@ public class EncoderTestsTests {
                 streamEncoder.writeAll(((origData).asSlice().subList(0, i))).unwrap()
                 streamEncoder.writeAll(((origData).asSlice().subList(i, (origData).len()))).unwrap()
             }
-            check(normalEncoded == fromUtf8(streamEncoded).unwrap())
+            check(normalEncoded == fromUtf8(streamEncoded.asSlice()).unwrap())
         }
     }
 
@@ -416,25 +422,27 @@ public class EncoderTestsTests {
                 while (bytesConsumed < origLen) {
                     // use short inputs since we want to use `extra` a lot as that's what needs rollback
                     // when errors occur
-                    val inputLen: Int = min(rng.genRange(0 until 10), origLen - bytesConsumed)
+                    val inputLen: Int = minOf(rng.genRange(0 until 10), origLen - bytesConsumed)
                     retryInterruptedWriteAll(streamEncoder, ((origData).asSlice().subList(bytesConsumed, bytesConsumed + inputLen))).unwrap()
                     bytesConsumed += inputLen
                 }
                 while (true) {
                     val res = streamEncoder.finish()
-                    when (res) { is Result.Ok -> {
+                    when (res) { is Result.Ok<*, *> -> {
                         break
-                    }; is Result.Err -> {
+                    }; is Result.Err<*, *> -> {
                         val e = res.errValue()
                         when (e.kind()) {
-                            ErrorKind.Interrupted -> { continue }
+                            ErrorKind.Interrupted -> {
+                                continue
+                            }
                             else -> error("$e")
                         }
                     } }
                 }
                 check(origLen == bytesConsumed)
             }
-            check(normalEncoded == fromUtf8(streamEncoded).unwrap())
+            check(normalEncoded == fromUtf8(streamEncoded.asSlice()).unwrap())
         }
     }
 
@@ -463,16 +471,18 @@ public class EncoderTestsTests {
                 var bytesConsumed = 0
                 while (bytesConsumed < origLen) {
                     // use at most medium-length inputs to exercise retry logic more aggressively
-                    val inputLen: Int = min(rng.genRange(0 until 100), origLen - bytesConsumed)
+                    val inputLen: Int = minOf(rng.genRange(0 until 100), origLen - bytesConsumed)
                     val res = streamEncoder.write(((origData).asSlice().subList(bytesConsumed, bytesConsumed + inputLen)))
                     // retry on interrupt
-                    when (res) { is Result.Ok -> {
+                    when (res) { is Result.Ok<*, *> -> {
                         val len = res.okValue()
                         bytesConsumed += len
-                    }; is Result.Err -> {
+                    }; is Result.Err<*, *> -> {
                         val e = res.errValue()
                         when (e.kind()) {
-                            ErrorKind.Interrupted -> { continue }
+                            ErrorKind.Interrupted -> {
+                                continue
+                            }
                             else -> {
                                 error("should not see other errors")
                             }
@@ -482,7 +492,7 @@ public class EncoderTestsTests {
                 streamEncoder.finish().unwrap()
                 check(origLen == bytesConsumed)
             }
-            check(normalEncoded == fromUtf8(streamEncoded).unwrap())
+            check(normalEncoded == fromUtf8(streamEncoded.asSlice()).unwrap())
         }
     }
 }

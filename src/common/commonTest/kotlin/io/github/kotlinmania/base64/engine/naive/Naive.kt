@@ -16,6 +16,11 @@ import io.github.kotlinmania.base64.engine.generalpurpose.decode.completeQuadsLe
 import io.github.kotlinmania.base64.engine.generalpurpose.decodeTable
 import io.github.kotlinmania.base64.engine.generalpurpose.decodesuffix.decodeSuffix
 import io.github.kotlinmania.base64.engine.generalpurpose.encodeTable
+import io.github.kotlinmania.rustlang.core.mem.FieldSpec
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
+import io.github.kotlinmania.rustlang.core.mem.ReprKind
+import io.github.kotlinmania.rustlang.core.mem.StructLayout
+import io.github.kotlinmania.rustlang.core.mem.StructTypeLayout
 import io.github.kotlinmania.rustlang.core.num.checkedSub
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.slice.chunksExact
@@ -85,11 +90,11 @@ public open class Naive(
 
     public override fun internalDecode(input: List<UByte>, output: MutableList<UByte>, decodeEstimate: NaiveEstimate): Result<DecodeMetadata, DecodeSliceError> {
         val BOTTOM_BYTE: UInt = 0xFFu
-        val completeNonterminalQuadsLen = when (val tryResult = completeQuadsLen(input, decodeEstimate.rem, output.size, this.decodeTable)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(tryResult.errValue()) }
+        val completeNonterminalQuadsLen = when (val tryResult = completeQuadsLen(input, decodeEstimate.rem, output.size, this.decodeTable)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(tryResult.errValue()) }
         for ((chunkIndex, chunk) in ((input).subList(0, completeNonterminalQuadsLen)).chunksExact(4).mapIndexed { index, item -> Pair(index, item) }) {
             val inputIndex = chunkIndex * 4
             val outputIndex = chunkIndex * 3
-            val decodedInt: UInt = when (val tryResult = this.decodeByteIntoU32(inputIndex, chunk[0])) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }.shl(18u.toUByte()) or when (val tryResult = this.decodeByteIntoU32(inputIndex + 1, chunk[1])) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }.shl(12u.toUByte()) or when (val tryResult = this.decodeByteIntoU32(inputIndex + 2, chunk[2])) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }.shl(6u.toUByte()) or when (val tryResult = this.decodeByteIntoU32(inputIndex + 3, chunk[3])) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }
+            val decodedInt: UInt = when (val tryResult = this.decodeByteIntoU32(inputIndex, chunk[0])) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }.shl(18u.toUByte()) or when (val tryResult = this.decodeByteIntoU32(inputIndex + 1, chunk[1])) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }.shl(12u.toUByte()) or when (val tryResult = this.decodeByteIntoU32(inputIndex + 2, chunk[2])) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }.shl(6u.toUByte()) or when (val tryResult = this.decodeByteIntoU32(inputIndex + 3, chunk[3])) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }
             output[outputIndex] = decodedInt.shr(16u.toUByte()).bitand(BOTTOM_BYTE).toUByte()
             output[outputIndex + 1] = decodedInt.shr(8u.toUByte()).bitand(BOTTOM_BYTE).toUByte()
             output[outputIndex + 2] = decodedInt.bitand(BOTTOM_BYTE).toUByte()
@@ -121,6 +126,30 @@ public open class NaiveEstimate(
     public override fun decodedLenEstimate(): Int = ((this.completeChunkLen / 4) + ((if (this.rem > 0) 1 else 0))) * 3
 
     public companion object {
+        public val TYPE_LAYOUT: StructTypeLayout<NaiveEstimate> =
+            StructTypeLayout(
+                StructLayout.compute(
+                    name = "NaiveEstimate",
+                    fields = listOf(
+                        FieldSpec("rem", 4L, 4L),
+                        FieldSpec("completeChunkLen", 4L, 4L),
+                    ),
+                    repr = ReprKind.RUST,
+                ),
+                { addr ->
+                    NaiveEstimate(
+                        (PrimitiveLayouts.USIZE32).readNative(addr),
+                        (PrimitiveLayouts.USIZE32).readNative(addr + 4L),
+                    )
+                },
+                { addr, value ->
+                    (PrimitiveLayouts.USIZE32).writeNative(addr, value.rem)
+                    (PrimitiveLayouts.USIZE32).writeNative(addr + 4L, value.completeChunkLen)
+                },
+            )
+
+        public fun typeLayout(): StructTypeLayout<NaiveEstimate> = TYPE_LAYOUT
+
         public fun new(inputLen: Int): NaiveEstimate {
             val rem = inputLen % Naive.DECODE_INPUT_CHUNK_SIZE
             val completeChunkLen = inputLen - rem
@@ -135,6 +164,8 @@ public open class NaiveConfig(
     public var decodePaddingMode: DecodePaddingMode,
 ) : Config {
     public open fun clone(): NaiveConfig = NaiveConfig(encodePadding, decodeAllowTrailingBits, decodePaddingMode)
+
+    override fun toString(): String = "NaiveConfig(encodePadding=$encodePadding, decodeAllowTrailingBits=$decodeAllowTrailingBits, decodePaddingMode=$decodePaddingMode)"
 
     public override fun encodePadding(): Boolean = this.encodePadding
 

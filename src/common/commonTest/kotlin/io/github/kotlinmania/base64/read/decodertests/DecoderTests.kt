@@ -10,20 +10,19 @@ import io.github.kotlinmania.base64.read.decoder.DecoderReader
 import io.github.kotlinmania.base64.tests.randomAlphabet
 import io.github.kotlinmania.base64.tests.randomConfig
 import io.github.kotlinmania.base64.tests.randomEngine
-import io.github.kotlinmania.rand.Rng
 import io.github.kotlinmania.rand.RngCore
+import io.github.kotlinmania.rand.rng.Rng
 import io.github.kotlinmania.rand.rngs.ThreadRng
-import io.github.kotlinmania.rand.rngs.threadRng
+import io.github.kotlinmania.rand.threadRng
 import io.github.kotlinmania.rustlang.alloc.io.read.Read
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.alloc.vec.new
 import io.github.kotlinmania.rustlang.core.clone.clone
-import io.github.kotlinmania.rustlang.core.cmp.max
-import io.github.kotlinmania.rustlang.core.cmp.min
 import io.github.kotlinmania.rustlang.core.io.cursor.Cursor
 import io.github.kotlinmania.rustlang.core.io.error.Error
 import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.slice.len
 import io.github.kotlinmania.rustlang.core.str.len
@@ -40,7 +39,7 @@ internal fun <R : Read<R>> consumeWithShortReadsAndValidate(rng: ThreadRng, expe
             check(expectedBytes == ((decoded).subList(0, totalRead)))
             break
         }
-        val decodeLen = rng.genRange(1 until max(2, expectedBytes.size * 2))
+        val decodeLen = rng.genRange(1 until maxOf(2, expectedBytes.size * 2))
         val read = shortReader.read(decoded.subList(totalRead, totalRead + decodeLen)).unwrap()
         totalRead += read
     }
@@ -57,7 +56,7 @@ public open class RandomShortRead<R : Read<R>, N : Rng>(
 ) : Read<RandomShortRead<R, N>> {
     public override fun read(buf: MutableList<UByte>): Result<Int, Error> {
         // avoid 0 since it means EOF for non-empty buffers
-        val effectiveLen = min(this.rng.genRange(1 until 20), buf.size)
+        val effectiveLen = minOf(this.rng.genRange(1 until 20), buf.size)
         return this.delegate.read(buf.subList(0, effectiveLen))
     }
 
@@ -69,7 +68,7 @@ public open class ShortRead<R : Read<R>>(
     public var maxReadLen: Int,
 ) : Read<ShortRead<R>> {
     public override fun read(buf: MutableList<UByte>): Result<Int, Error> {
-        val len = this.maxReadLen.max(buf.size)
+        val len = maxOf(this.maxReadLen, buf.size)
         return this.delegate.read(buf.subList(0, len))
     }
 
@@ -79,15 +78,27 @@ public open class ShortRead<R : Read<R>>(
 public class DecoderTestsTests {
     @kotlin.test.Test
     public fun simple() {
-        val tests: List<Pair<List<UByte>, List<UByte>>> = listOf(Pair("0".encodeToByteArray().map { it.toUByte() }, "MA==".encodeToByteArray().map { it.toUByte() }), Pair("01".encodeToByteArray().map { it.toUByte() }, "MDE=".encodeToByteArray().map { it.toUByte() }), Pair("012".encodeToByteArray().map { it.toUByte() }, "MDEy".encodeToByteArray().map { it.toUByte() }), Pair("0123".encodeToByteArray().map { it.toUByte() }, "MDEyMw==".encodeToByteArray().map { it.toUByte() }), Pair("01234".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ=".encodeToByteArray().map { it.toUByte() }), Pair("012345".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1".encodeToByteArray().map { it.toUByte() }), Pair("0123456".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1Ng==".encodeToByteArray().map { it.toUByte() }), Pair("01234567".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1Njc=".encodeToByteArray().map { it.toUByte() }), Pair("012345678".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1Njc4".encodeToByteArray().map { it.toUByte() }), Pair("0123456789".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1Njc4OQ==".encodeToByteArray().map { it.toUByte() }))
+        val tests: List<Pair<List<UByte>, List<UByte>>> =
+            listOf(
+                Pair("0".encodeToByteArray().map { it.toUByte() }, "MA==".encodeToByteArray().map { it.toUByte() }),
+                Pair("01".encodeToByteArray().map { it.toUByte() }, "MDE=".encodeToByteArray().map { it.toUByte() }),
+                Pair("012".encodeToByteArray().map { it.toUByte() }, "MDEy".encodeToByteArray().map { it.toUByte() }),
+                Pair("0123".encodeToByteArray().map { it.toUByte() }, "MDEyMw==".encodeToByteArray().map { it.toUByte() }),
+                Pair("01234".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ=".encodeToByteArray().map { it.toUByte() }),
+                Pair("012345".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1".encodeToByteArray().map { it.toUByte() }),
+                Pair("0123456".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1Ng==".encodeToByteArray().map { it.toUByte() }),
+                Pair("01234567".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1Njc=".encodeToByteArray().map { it.toUByte() }),
+                Pair("012345678".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1Njc4".encodeToByteArray().map { it.toUByte() }),
+                Pair("0123456789".encodeToByteArray().map { it.toUByte() }, "MDEyMzQ1Njc4OQ==".encodeToByteArray().map { it.toUByte() }),
+            )
         for ((textExpected, base64data) in ArrayDeque(tests)) {
             // Read n bytes at a time.
-            for (n in 1 until base64data.len() + 1) {
+            for (n in 1 until base64data.size + 1) {
                 val wrappedReader = Cursor.new(base64data)
                 val decoder = DecoderReader.new(wrappedReader, STANDARD)
                 // handle errors as you normally would
                 val textGot = Vec.new()
-                val buffer = Vec.fromElem(0u.toUByte(), n)
+                val buffer = Vec.fromElem(0u.toUByte(), n, PrimitiveLayouts.U8)
                 while (true) {
                     val matchVal = decoder.read(buffer.asSlice())
                     if (matchVal !is Result.Ok) break
@@ -97,7 +108,7 @@ public class DecoderTestsTests {
                     }
                     textGot.extendFromSlice(((buffer).asSlice().subList(0, read)))
                 }
-                check(textGot == textExpected)
+                check(textGot.asSlice() == textExpected)
             }
         }
     }
@@ -112,7 +123,7 @@ public class DecoderTestsTests {
                 val wrappedReader = Cursor.new(base64data)
                 val decoder = DecoderReader.new(wrappedReader, STANDARD)
                 // handle errors as you normally would
-                val buffer = Vec.fromElem(0u.toUByte(), n)
+                val buffer = Vec.fromElem(0u.toUByte(), n, PrimitiveLayouts.U8)
                 var sawError = false
                 while (true) {
                     run {
@@ -122,7 +133,9 @@ public class DecoderTestsTests {
                                 sawError = true
                                 break
                             }
-                            matchVal is Result.Ok && matchVal.okValue() == 0 -> { break }
+                            matchVal is Result.Ok && matchVal.okValue() == 0 -> {
+                                break
+                            }
                             matchVal is Result.Ok -> Unit
                             else -> error("unreachable")
                         }
@@ -164,7 +177,7 @@ public class DecoderTestsTests {
         val rng = threadRng()
         val bytes = Vec.new()
         val b64 = RustAllocString.new()
-        val decoded = Vec.new<UByte>()
+        val decoded = Vec.new<UByte>(PrimitiveLayouts.U8)
         for (unused in 0 until 10000) {
             bytes.clear()
             b64.clear()
@@ -179,7 +192,7 @@ public class DecoderTestsTests {
             engine.encodeString((bytes).asSlice(), b64)
             val wrappedReader = Cursor.new(b64)
             val decoder = DecoderReader.new(wrappedReader, engine)
-            consumeWithShortReadsAndValidate(rng, (bytes).asSlice(), decoded, decoder)
+            consumeWithShortReadsAndValidate(rng, (bytes).asSlice(), decoded.asMutSlice(), decoder)
         }
     }
 
@@ -188,7 +201,7 @@ public class DecoderTestsTests {
         var rng = threadRng()
         val bytes = Vec.new()
         val b64 = RustAllocString.new()
-        val decoded = Vec.new<UByte>()
+        val decoded = Vec.new<UByte>(PrimitiveLayouts.U8)
         for (unused in 0 until 10000) {
             bytes.clear()
             b64.clear()
@@ -204,7 +217,7 @@ public class DecoderTestsTests {
             val baseReader = Cursor.new(b64)
             val decoder = DecoderReader.new(baseReader, engine)
             val shortReader = RandomShortRead(delegate = decoder, rng = threadRng())
-            consumeWithShortReadsAndValidate(rng, (bytes).asSlice(), decoded, shortReader)
+            consumeWithShortReadsAndValidate(rng, (bytes).asSlice(), decoded.asMutSlice(), shortReader)
         }
     }
 
@@ -271,16 +284,19 @@ public class DecoderTestsTests {
             engine.encodeString((bytes).asSlice(), b64)
             // replace one byte, somewhere, with '*', which is invalid
             val badBytePos = rng.genRange(0 until b64.len())
-            val b64Bytes = Vec.from(b64.bytes().toList())
+            val b64Bytes = Vec.from(b64.bytes().toList(), PrimitiveLayouts.U8)
             b64Bytes.set(badBytePos, 42u.toUByte())
             val wrappedReader = Cursor.new(b64Bytes.clone())
             val decoder = DecoderReader.new(wrappedReader, engine)
             val readDecodeErr =
-                decoder.readToEnd(streamDecoded).mapErr({ e ->
+                decoder
+                    .readToEnd(streamDecoded).mapErr({ e ->
                     val kind = e.kind()
                     val inner = e.intoInner().andThen({ e1 -> e1.downcast<DecodeError>().ok() })
                     inner.map({ i -> Pair(i, kind) })
-                }).err().andThen({ o -> o })
+                })
+                    .err()
+                    .andThen({ o -> o })
             val bulkDecodeErr = engine.decodeVec((b64Bytes).asSlice(), bulkDecoded).err()
             // it's tricky to predict where the invalid data's offset will be since if it's in the last
             // chunk it will be reported at the first padding location because it's treated as invalid
@@ -334,9 +350,11 @@ public class DecoderTestsTests {
             val wrappedReader = ShortRead(maxReadLen = readLen, delegate = Cursor.new(b64Bytes))
             val decoder = DecoderReader.new(wrappedReader, engine)
             val readDecodeErr =
-                decoder.readToEnd(readerDecoded).mapErr({ e ->
-                    e.intoInner().andThen({ e1 -> e1.downcast<DecodeError>().ok() }).unwrap()
-                }).unwrapErr()
+                decoder
+                    .readToEnd(readerDecoded).mapErr({ e ->
+                        e.intoInner().andThen({ e1 -> e1.downcast<DecodeError>().ok() }).unwrap()
+                    })
+                    .unwrapErr()
             val bulkDecodeErr = engine.decodeVec(b64Bytes, bulkDecoded).unwrapErr()
             check(bulkDecodeErr == readDecodeErr)
             check(DecodeError.InvalidByte(split / 3 * 4 +

@@ -5,6 +5,7 @@ import io.github.kotlinmania.base64.chunkedencoder.ChunkedEncoder
 import io.github.kotlinmania.base64.chunkedencoder.Sink
 import io.github.kotlinmania.base64.engine.Engine
 import io.github.kotlinmania.rustlang.core.fmt.Error
+import io.github.kotlinmania.rustlang.core.fmt.Formatter
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.str.fromUtf8
 
@@ -30,7 +31,7 @@ public open class Base64Display<E : Engine<Config, DecodeEstimate>, Config, Deco
     public var chunkedEncoder: ChunkedEncoder<E, Config, DecodeEstimate> = chunkedEncoderCtorArg
         internal set
 
-    public open fun fmt(formatter: StringBuilder): Result<Unit, Error> {
+    public open fun fmt(formatter: Formatter): Result<Unit, Error> {
         val sink = FormatterSink(f = formatter)
         return this.chunkedEncoder.encode(this.bytes, sink)
     }
@@ -52,12 +53,15 @@ public open class Base64Display<E : Engine<Config, DecodeEstimate>, Config, Deco
 }
 
 public open class FormatterSink(
-    public var f: StringBuilder,
+    public var f: Formatter,
 ) : Sink<Error> {
     public override fun writeEncodedBytes(encoded: List<UByte>): Result<Unit, Error> {
         // Avoid unchecked. If max performance is needed, write your own display wrapper that uses
         // unchecked here to gain about 10-15%.
-        return run { this.f.append(fromUtf8(encoded).expect("base64 data was not utf8")); Result.Ok<Unit, Error>(Unit) }
+        return run {
+            this.f.writeStr(fromUtf8(encoded).expect("base64 data was not utf8"))
+            Result.Ok<Unit, Error>(Unit)
+        }
     }
 
     public companion object

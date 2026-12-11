@@ -4,6 +4,7 @@ package io.github.kotlinmania.base64.engine.generalpurpose.decode
 import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.core.U128
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 
 public class DecodeInlineTests {
     @kotlin.test.Test
@@ -12,7 +13,7 @@ public class DecodeInlineTests {
         // "foobar"
         val output = mutableListOf(0u.toUByte(), 1u.toUByte(), 2u.toUByte(), 3u.toUByte(), 4u.toUByte(), 5u.toUByte(), 6u.toUByte(), 7u.toUByte())
         decodeChunk8(input, 0, STANDARD.decodeTable, output.toMutableList()).unwrap()
-        check(Vec.from(listOf(102u.toUByte(), 111u.toUByte(), 111u.toUByte(), 98u.toUByte(), 97u.toUByte(), 114u.toUByte(), 6, 7)) == output)
+        check(Vec.from(listOf(102u.toUByte(), 111u.toUByte(), 111u.toUByte(), 98u.toUByte(), 97u.toUByte(), 114u.toUByte(), 6, 7), PrimitiveLayouts.U8) == output)
     }
 
     @kotlin.test.Test
@@ -21,7 +22,7 @@ public class DecodeInlineTests {
         // "foobar"
         val output = mutableListOf(0u.toUByte(), 1u.toUByte(), 2u.toUByte(), 3u.toUByte())
         decodeChunk4(input, 0, STANDARD.decodeTable, output.toMutableList()).unwrap()
-        check(Vec.from(listOf(102u.toUByte(), 111u.toUByte(), 111u.toUByte(), 3)) == output)
+        check(Vec.from(listOf(102u.toUByte(), 111u.toUByte(), 111u.toUByte(), 3), PrimitiveLayouts.U8) == output)
     }
 
     @kotlin.test.Test

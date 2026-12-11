@@ -7,9 +7,33 @@ import io.github.kotlinmania.base64.engine.Engine
 import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.core.error.Error
+import io.github.kotlinmania.rustlang.core.fmt.Formatter
 import io.github.kotlinmania.rustlang.core.num.checkedAdd
 import io.github.kotlinmania.rustlang.core.num.checkedMul
 import io.github.kotlinmania.rustlang.core.result.Result
+
+/**
+ * Encode arbitrary octets as base64 using the [`STANDARD` engine](STANDARD).
+ *
+ * See [Engine.encode].
+ */
+public fun encode(input: List<UByte>): RustAllocString = STANDARD.encode(input)
+
+/**
+ * Encode arbitrary octets as base64 using the provided `Engine` into a new `String`.
+ *
+ * See [Engine.encode].
+ */
+public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> encodeEngine(input: List<UByte>, engine: E): RustAllocString = engine.encode(input)
+
+/**
+ * Encode arbitrary octets as base64 into a supplied `String`.
+ *
+ * See [Engine.encodeString].
+ */
+public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> encodeEngineString(input: List<UByte>, outputBuf: RustAllocString, engine: E) {
+    engine.encodeString(input, outputBuf)
+}
 
 /**
  * Encode arbitrary octets as base64 into a supplied slice.
@@ -113,7 +137,7 @@ public sealed class EncodeSliceError : Error {
 
     private fun kmDiscriminant(): Int =
         when (this) {
-        OutputSliceTooSmall -> 0
+            OutputSliceTooSmall -> 0
         }
 
     public fun toByte(): Byte = kmDiscriminant().toByte()
@@ -132,36 +156,8 @@ public sealed class EncodeSliceError : Error {
 
     public fun toULong(): ULong = kmDiscriminant().toULong()
 
-    public open fun fmt(f: StringBuilder): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
+    public open fun fmt(f: Formatter): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
         when (this) {
-            EncodeSliceError.OutputSliceTooSmall -> run { f.append("Output slice too small"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+            EncodeSliceError.OutputSliceTooSmall -> f.writeStr("Output slice too small")
         }
-}
-
-public class InlineTests {
-    /**
-     * Encode arbitrary octets as base64 using the [`STANDARD` engine](STANDARD).
-     *
-     * See [Engine.encode].
-     */
-    @kotlin.test.Test
-    public fun encode(input: List<UByte>): RustAllocString = STANDARD.encode(input)
-
-    /**
-     * Encode arbitrary octets as base64 using the provided `Engine` into a new `String`.
-     *
-     * See [Engine.encode].
-     */
-    @kotlin.test.Test
-    public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> encodeEngine(input: List<UByte>, engine: E): RustAllocString = engine.encode(input)
-
-    /**
-     * Encode arbitrary octets as base64 into a supplied `String`.
-     *
-     * See [Engine.encodeString].
-     */
-    @kotlin.test.Test
-    public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> encodeEngineString(input: List<UByte>, outputBuf: RustAllocString, engine: E) {
-        engine.encodeString(input, outputBuf)
-    }
 }

@@ -11,16 +11,17 @@ import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
 import io.github.kotlinmania.base64.tests.assertEncodeSanity
 import io.github.kotlinmania.base64.tests.randomConfig
 import io.github.kotlinmania.base64.tests.randomEngine
-import io.github.kotlinmania.rand.Rng
 import io.github.kotlinmania.rand.SeedableRng
-import io.github.kotlinmania.rand.distr.Distribution
-import io.github.kotlinmania.rand.distr.Uniform
+import io.github.kotlinmania.rand.distr.distribution.Distribution
+import io.github.kotlinmania.rand.distr.uniform.Uniform
+import io.github.kotlinmania.rand.rng.Rng
 import io.github.kotlinmania.rand.rngs.SmallRng
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.alloc.vec.new
 import io.github.kotlinmania.rustlang.core.clone.clone
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.mem.get
 import io.github.kotlinmania.rustlang.core.slice.len
 import io.github.kotlinmania.rustlang.core.str.fromUtf8
@@ -30,7 +31,7 @@ public val URL_SAFE_NO_PAD_ENGINE: GeneralPurpose = GeneralPurpose.new(URL_SAFE,
 
 internal fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> assertEncodedLength(inputLen: Int, encLen: Int, engine: E, padded: Boolean) {
     check(encLen == encodedLen(inputLen, padded)!!)
-    val bytes: Vec<UByte, Global> = Vec.new()
+    val bytes: Vec<UByte, Global> = Vec.new<UByte>(PrimitiveLayouts.U8)
     val rng = SmallRng.fromEntropy()
     for (unused in 0 until inputLen) {
         bytes.push(rng.gen())
@@ -146,10 +147,10 @@ public class EncodeInlineTests {
             for (unused2 in 0 until 10 * inputLen) {
                 encodedData.push(rng.gen())
             }
-            encodedDataOriginalState.extendFromSlice(encodedData)
+            encodedDataOriginalState.extendFromSlice(encodedData.asSlice())
             val engine = randomEngine(rng)
             val encodedSize = encodedLen(inputLen, engine.config().encodePadding())!!
-            check(encodedSize == engine.encodeSlice(origData, encodedData).unwrap())
+            check(encodedSize == engine.encodeSlice(origData, encodedData.asMutSlice()).unwrap())
             assertEncodeSanity(fromUtf8(((encodedData).asSlice().subList(0, encodedSize))).unwrap(), engine.config().encodePadding(), inputLen)
             check(((encodedData).asSlice().subList(encodedSize, (encodedData).len())) == ((encodedDataOriginalState).asSlice().subList(encodedSize, (encodedDataOriginalState).len())))
             engine.decodeVec(((encodedData).asSlice().subList(0, encodedSize)), decoded).unwrap()
@@ -178,7 +179,7 @@ public class EncodeInlineTests {
                 output.push(rng.gen())
             }
             val origOutputBuf = output.clone()
-            val bytesWritten = engine.internalEncode(input, output)
+            val bytesWritten = engine.internalEncode(input.asSlice(), output.asMutSlice())
             // make sure the part beyond bytesWritten is the same garbage it was before
             check(((origOutputBuf).asSlice().subList(bytesWritten, (origOutputBuf).len())) == ((output).asSlice().subList(bytesWritten, (output).len())))
             // make sure the encoded bytes are UTF-8
@@ -188,7 +189,7 @@ public class EncodeInlineTests {
 
     @kotlin.test.Test
     public fun encodeWithPaddingRandomValidUtf8() {
-        val input = Vec.new<UByte>()
+        val input = Vec.new<UByte>(PrimitiveLayouts.U8)
         val output = Vec.new()
         val inputLenRange = Uniform.new(0, 1000)
         val rng = SmallRng.fromEntropy()
@@ -206,7 +207,7 @@ public class EncodeInlineTests {
                 output.push(rng.gen())
             }
             val origOutputBuf = output.clone()
-            run { val subSlice1 = output.asSlice().subList(0, encodedSize).toMutableList(); try { encodeWithPadding(input, subSlice1, engine, encodedSize) } finally { for (subIdx1 in subSlice1.indices) output.set(subIdx1, subSlice1[subIdx1]) } }
+            run { val subSlice1 = output.asSlice().subList(0, encodedSize).toMutableList(); try { encodeWithPadding(input.asSlice(), subSlice1, engine, encodedSize) } finally { for (subIdx1 in subSlice1.indices) output.set(subIdx1, subSlice1[subIdx1]) } }
             // make sure the part beyond b64 is the same garbage it was before
             check(((origOutputBuf).asSlice().subList(encodedSize, (origOutputBuf).len())) == ((output).asSlice().subList(encodedSize, (output).len())))
             // make sure the encoded bytes are UTF-8
@@ -216,7 +217,7 @@ public class EncodeInlineTests {
 
     @kotlin.test.Test
     public fun addPaddingRandomValidUtf8() {
-        val output = Vec.new<UByte>()
+        val output = Vec.new<UByte>(PrimitiveLayouts.U8)
         val rng = SmallRng.fromEntropy()
         // cover our bases for length % 4
         for (unpaddedOutputLen in 0 until 20) {
@@ -226,7 +227,7 @@ public class EncodeInlineTests {
                 output.push(rng.gen())
             }
             val origOutputBuf = output.clone()
-            val bytesWritten = addPadding(unpaddedOutputLen, output)
+            val bytesWritten = addPadding(unpaddedOutputLen, output.asMutSlice())
             // make sure the part beyond bytesWritten is the same garbage it was before
             check(((origOutputBuf).asSlice().subList(bytesWritten, (origOutputBuf).len())) == ((output).asSlice().subList(bytesWritten, (output).len())))
             // make sure the encoded bytes are UTF-8

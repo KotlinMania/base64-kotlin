@@ -6,9 +6,9 @@ import io.github.kotlinmania.base64.write.encoder.EncoderWriter
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.core.io.error.Error
 import io.github.kotlinmania.rustlang.core.io.write.Write
+import io.github.kotlinmania.rustlang.core.mem.NativeHandleTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.TransparentTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.TypeLayout
-import io.github.kotlinmania.rustlang.core.mem.UnresolvedTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.allocateNativeCell
 import io.github.kotlinmania.rustlang.core.ptr.MutPtr
 import io.github.kotlinmania.rustlang.core.ptr.mutptr.write
@@ -28,7 +28,7 @@ import io.github.kotlinmania.rustlang.core.str.fromUtf8
  * import base64.engine.generalPurpose
  * import base64.engine.generalpurpose.STANDARD
  * import base64.write.EncoderStringWriter
- * import io.github.kotlinmania.rustlang.std.io.Write
+ * import io.github.kotlinmania.rustlang.core.io.write.Write
  *
  * var enc = EncoderStringWriter.new(STANDARD)
  * enc.writeAll("asdf".encodeToByteArray()).unwrap()
@@ -44,7 +44,7 @@ import io.github.kotlinmania.rustlang.core.str.fromUtf8
  * import base64.engine.generalpurpose.STANDARD
  * import base64.write.EncoderStringWriter
  * import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
- * import io.github.kotlinmania.rustlang.std.io.Write
+ * import io.github.kotlinmania.rustlang.core.io.write.Write
  *
  * var buf = RustAllocString.from("base64: ")
  * var enc = EncoderStringWriter.fromConsumer(buf, STANDARD)
@@ -61,13 +61,13 @@ import io.github.kotlinmania.rustlang.core.str.fromUtf8
  */
 public open class EncoderStringWriter<E : Engine<Config, DecodeEstimate>, S : StrConsumer, Config, DecodeEstimate> internal constructor(
     public val fieldStorage: MutPtr,
-    public val fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = UnresolvedTypeLayout(),
+    public val fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = NativeHandleTypeLayout(),
 ) : Write<EncoderStringWriter<E, S, Config, DecodeEstimate>> {
     public var encoder: EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>
         get() = fieldLayout.readNative(fieldStorage.rawAddress)
         internal set(value) { fieldLayout.writeNative(fieldStorage.rawAddress, value) }
 
-    internal constructor(encoder: EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = UnresolvedTypeLayout()) : this(allocateNativeCell(encoder, fieldLayout), fieldLayout)
+    internal constructor(encoder: EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = NativeHandleTypeLayout()) : this(allocateNativeCell(encoder, fieldLayout), fieldLayout)
 
     public fun pointerLayout(): TypeLayout<EncoderStringWriter<E, S, Config, DecodeEstimate>> = TransparentTypeLayout(fieldLayout, { ptr, layout -> EncoderStringWriter<E, S, Config, DecodeEstimate>(ptr, layout) }, { it.encoder })
 
@@ -84,21 +84,21 @@ public open class EncoderStringWriter<E : Engine<Config, DecodeEstimate>, S : St
     public override fun flush(): Result<Unit, Error> = this.encoder.flush()
 
     public companion object {
-        public operator fun <E : Engine<Config, DecodeEstimate>, S : StrConsumer, Config, DecodeEstimate> invoke(encoder: EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = UnresolvedTypeLayout()): EncoderStringWriter<E, S, Config, DecodeEstimate> = EncoderStringWriter<E, S, Config, DecodeEstimate>(encoder, fieldLayout)
+        public operator fun <E : Engine<Config, DecodeEstimate>, S : StrConsumer, Config, DecodeEstimate> invoke(encoder: EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = NativeHandleTypeLayout()): EncoderStringWriter<E, S, Config, DecodeEstimate> = EncoderStringWriter<E, S, Config, DecodeEstimate>(encoder, fieldLayout)
 
-        public fun <E : Engine<Config, DecodeEstimate>, S : StrConsumer, Config, DecodeEstimate> fromFieldStorage(fieldStorage: MutPtr, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = UnresolvedTypeLayout()): EncoderStringWriter<E, S, Config, DecodeEstimate> = EncoderStringWriter<E, S, Config, DecodeEstimate>(fieldStorage, fieldLayout)
+        public fun <E : Engine<Config, DecodeEstimate>, S : StrConsumer, Config, DecodeEstimate> fromFieldStorage(fieldStorage: MutPtr, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = NativeHandleTypeLayout()): EncoderStringWriter<E, S, Config, DecodeEstimate> = EncoderStringWriter<E, S, Config, DecodeEstimate>(fieldStorage, fieldLayout)
 
         /**
          * Create a EncoderStringWriter that will append to the provided `StrConsumer`.
          */
-        public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>, S : StrConsumer> fromConsumer(strConsumer: S, engine: E, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = UnresolvedTypeLayout()): EncoderStringWriter<E, S, Config, DecodeEstimate> = EncoderStringWriter(encoder = EncoderWriter.new(Utf8SingleCodeUnitWriter(strConsumer = strConsumer), engine), fieldLayout = fieldLayout)
+        public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>, S : StrConsumer> fromConsumer(strConsumer: S, engine: E, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<S>, Config, DecodeEstimate>> = NativeHandleTypeLayout()): EncoderStringWriter<E, S, Config, DecodeEstimate> = EncoderStringWriter(encoder = EncoderWriter.new(Utf8SingleCodeUnitWriter(strConsumer = strConsumer), engine), fieldLayout = fieldLayout)
     }
 }
 
 /**
  * Create a EncoderStringWriter that will encode into a new `String` with the provided config.
  */
-public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> EncoderStringWriter.Companion.new(engine: E, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<RustAllocString>, Config, DecodeEstimate>> = UnresolvedTypeLayout()): EncoderStringWriter<E, RustAllocString, Config, DecodeEstimate> = EncoderStringWriter.fromConsumer(RustAllocString.new(), engine, fieldLayout = fieldLayout)
+public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> EncoderStringWriter.Companion.new(engine: E, fieldLayout: TypeLayout<EncoderWriter<E, Utf8SingleCodeUnitWriter<RustAllocString>, Config, DecodeEstimate>> = NativeHandleTypeLayout()): EncoderStringWriter<E, RustAllocString, Config, DecodeEstimate> = EncoderStringWriter.fromConsumer(RustAllocString.new(), engine, fieldLayout = fieldLayout)
 
 /**
  * An abstraction around consuming `String`s produced by base64 encoding.

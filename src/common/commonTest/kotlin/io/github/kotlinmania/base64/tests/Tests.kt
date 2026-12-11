@@ -13,18 +13,21 @@ import io.github.kotlinmania.base64.engine.DecodePaddingMode
 import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurpose
 import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeConfig
 import io.github.kotlinmania.rand.Distributions
-import io.github.kotlinmania.rand.Rng
 import io.github.kotlinmania.rand.SeedableRng
-import io.github.kotlinmania.rand.distr.Distribution
-import io.github.kotlinmania.rand.distr.Uniform
+import io.github.kotlinmania.rand.distr.distribution.Distribution
+import io.github.kotlinmania.rand.distr.uniform.Uniform
+import io.github.kotlinmania.rand.rng.Rng
+import io.github.kotlinmania.rand.rng.gen
+import io.github.kotlinmania.rand.rng.genRange
 import io.github.kotlinmania.rand.rngs.SmallRng
-import io.github.kotlinmania.rand.seq.SliceRandom
+import io.github.kotlinmania.rand.seq.slice.SliceRandom
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.alloc.vec.new
+import io.github.kotlinmania.rustlang.core.char.rustChars
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.str.fromUtf8
-import io.github.kotlinmania.rustlang.core.str.rustChars
 
 public fun assertEncodeSanity(encoded: String, padded: Boolean, inputLen: Int) {
     val inputRem = inputLen % 3
@@ -46,7 +49,7 @@ public fun assertEncodeSanity(encoded: String, padded: Boolean, inputLen: Int) {
 }
 
 internal fun roundtripRandomConfig(inputLenRange: Uniform<Int>, iterations: UInt) {
-    val inputBuf: Vec<UByte, Global> = Vec.new()
+    val inputBuf: Vec<UByte, Global> = Vec.new<UByte>(PrimitiveLayouts.U8)
     val encodedBuf = RustAllocString.new()
     val rng = SmallRng.fromEntropy()
     for (unused in 0u until iterations) {
@@ -69,7 +72,9 @@ public fun <R : Rng> randomConfig(rng: R): GeneralPurposeConfig {
         DecodePaddingMode.Indifferent -> rng.gen()
         DecodePaddingMode.RequireCanonical -> true
         DecodePaddingMode.RequireNone -> false
-    }).withDecodePaddingMode(mode).withDecodeAllowTrailingBits(rng.gen())
+    })
+        .withDecodePaddingMode(mode)
+        .withDecodeAllowTrailingBits(rng.gen())
 }
 
 public fun <R : Rng> Standard.sample(rng: R): DecodePaddingMode =

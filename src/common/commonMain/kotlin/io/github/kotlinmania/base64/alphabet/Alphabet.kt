@@ -5,6 +5,13 @@ package io.github.kotlinmania.base64.alphabet
 
 import io.github.kotlinmania.base64.PAD_BYTE
 import io.github.kotlinmania.rustlang.core.error.Error
+import io.github.kotlinmania.rustlang.core.fmt.Formatter
+import io.github.kotlinmania.rustlang.core.mem.FieldSpec
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveArrayLayouts
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
+import io.github.kotlinmania.rustlang.core.mem.ReprKind
+import io.github.kotlinmania.rustlang.core.mem.StructLayout
+import io.github.kotlinmania.rustlang.core.mem.StructTypeLayout
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.str.fromUtf8
 
@@ -37,12 +44,12 @@ public val ALPHABET_SIZE: Int = 64
  * import base64.alphabet.Alphabet
  * import io.github.kotlinmania.rustlang.core.result.Result
  *
- * var CUSTOM: Alphabet = run {
+ * val CUSTOM: Alphabet = run {
  *     val matchVal = Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
- *     when (matchVal) { is Result.Ok -> {
+ *     when (matchVal) { is Result.Ok<*, *> -> {
  *         val x = matchVal.okValue()
  *         x
- *     }; is Result.Err -> {
+ *     }; is Result.Err<*, *> -> {
  *         error("creation of alphabet failed")
  *     } }
  * }
@@ -56,7 +63,7 @@ public val ALPHABET_SIZE: Int = 64
  * import base64.engine.generalpurpose.GeneralPurpose
  * import oncecell.sync.Lazy
  *
- * var CUSTOM: Lazy<Alphabet> = Lazy.new({ Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").unwrap() })
+ * val CUSTOM: Lazy<Alphabet> = Lazy.new({ Alphabet.new("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").unwrap() })
  * ```
  */
 public open class Alphabet(
@@ -64,12 +71,44 @@ public open class Alphabet(
 ) {
     public open fun clone(): Alphabet = Alphabet(symbols)
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Alphabet) return false
+        if (!this.symbols.contentEquals(other.symbols)) return false
+        return true
+    }
+
+    override fun hashCode(): Int = this.symbols.contentHashCode()
+
+    override fun toString(): String = "Alphabet(symbols=$symbols)"
+
     /**
      * Create a `String` from the symbols in the `Alphabet`
      */
     public open fun asStr(): String = fromUtf8(this.symbols.asList()).unwrap()
 
     public companion object {
+        public val TYPE_LAYOUT: StructTypeLayout<Alphabet> =
+            StructTypeLayout(
+                StructLayout.compute(
+                    name = "Alphabet",
+                    fields = listOf(
+                        FieldSpec("symbols", ((ALPHABET_SIZE).toLong() * (PrimitiveLayouts.U8).strideBytes), 1L),
+                    ),
+                    repr = ReprKind.RUST,
+                ),
+                { addr ->
+                    Alphabet(
+                        (PrimitiveArrayLayouts.uByteArray(ALPHABET_SIZE)).readNative(addr),
+                    )
+                },
+                { addr, value ->
+                    (PrimitiveArrayLayouts.uByteArray(ALPHABET_SIZE)).writeNative(addr, value.symbols)
+                },
+            )
+
+        public fun typeLayout(): StructTypeLayout<Alphabet> = TYPE_LAYOUT
+
         /**
          * Performs no checks so that it can be const.
          * Used only for known-valid strings.
@@ -142,35 +181,44 @@ public sealed class ParseAlphabetError : Error {
      * Alphabets must be 64 ASCII bytes
      */
     public data object InvalidLength : ParseAlphabetError()
+
     /**
      * All bytes must be unique
      */
-    public data class DuplicatedByte(public var value: UByte) : ParseAlphabetError()
+    public data class DuplicatedByte(
+        public var value: UByte,
+    ) : ParseAlphabetError()
+
     /**
      * All bytes must be printable (in the range `[32, 126]`).
      */
-    public data class UnprintableByte(public var value: UByte) : ParseAlphabetError()
+    public data class UnprintableByte(
+        public var value: UByte,
+    ) : ParseAlphabetError()
+
     /**
      * `=` cannot be used
      */
-    public data class ReservedByte(public var value: UByte) : ParseAlphabetError()
+    public data class ReservedByte(
+        public var value: UByte,
+    ) : ParseAlphabetError()
 
     public fun rustEquals(other: ParseAlphabetError): Boolean = this == other
 
-    public open fun fmt(f: StringBuilder): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
+    public open fun fmt(f: Formatter): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
         when (this) {
-            ParseAlphabetError.InvalidLength -> run { f.append("Invalid length - must be 64 bytes"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+            ParseAlphabetError.InvalidLength -> f.writeStr("Invalid length - must be 64 bytes")
             is ParseAlphabetError.DuplicatedByte -> {
                 val (b) = this
-                run { f.append("Duplicated byte: $b"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+                f.writeStr("Duplicated byte: $b")
             }
             is ParseAlphabetError.UnprintableByte -> {
                 val (b1) = this
-                run { f.append("Unprintable byte: $b1"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+                f.writeStr("Unprintable byte: $b1")
             }
             is ParseAlphabetError.ReservedByte -> {
                 val (b2) = this
-                run { f.append("Reserved byte: $b2"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+                f.writeStr("Reserved byte: $b2")
             }
         }
 }
@@ -180,37 +228,43 @@ public sealed class ParseAlphabetError : Error {
  *
  * [RFC 4648]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
  */
-public val STANDARD: Alphabet = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+public val STANDARD: Alphabet
+    get() = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
 
 /**
  * The URL-safe alphabet (with `-` and `_`) specified in [RFC 4648][].
  *
  * [RFC 4648]: https://datatracker.ietf.org/doc/html/rfc4648#section-5
  */
-public val URL_SAFE: Alphabet = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+public val URL_SAFE: Alphabet
+    get() = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
 
 /**
  * The `crypt(3)` alphabet (with `.` and `/` as the _first_ two characters).
  *
  * Not standardized, but folk wisdom on the net asserts that this alphabet is what crypt uses.
  */
-public val CRYPT: Alphabet = Alphabet.fromStrUnchecked("./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+public val CRYPT: Alphabet
+    get() = Alphabet.fromStrUnchecked("./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 
 /**
  * The bcrypt alphabet.
  */
-public val BCRYPT: Alphabet = Alphabet.fromStrUnchecked("./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+public val BCRYPT: Alphabet
+    get() = Alphabet.fromStrUnchecked("./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 
 /**
  * The alphabet used in IMAP-modified UTF-7 (with `+` and `,`).
  *
  * See [RFC 3501](https://tools.ietf.org/html/rfc3501#section-5.1.3)
  */
-public val IMAP_MUTF7: Alphabet = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,")
+public val IMAP_MUTF7: Alphabet
+    get() = Alphabet.fromStrUnchecked("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,")
 
 /**
  * The alphabet used in BinHex 4.0 files.
  *
  * See [BinHex 4.0 Definition](http://files.stairways.com/other/binhex-40-specs-info.txt)
  */
-public val BIN_HEX: Alphabet = Alphabet.fromStrUnchecked("!\"#\$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr")
+public val BIN_HEX: Alphabet
+    get() = Alphabet.fromStrUnchecked("!\"#\$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr")

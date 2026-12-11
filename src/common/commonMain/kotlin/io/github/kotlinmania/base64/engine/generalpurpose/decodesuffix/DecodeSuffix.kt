@@ -124,7 +124,7 @@ public fun decodeSuffix(input: List<UByte>, inputIndex: Int, output: MutableList
     for (unused in 0 until leftoverBytesToAppend) {
         val hiByte = (leftoverNum shr 24).toUByte()
         leftoverNum = leftoverNum shl 8
-        when (val tryResult = (output.getOrNull(outputIndex1)?.let { Result.Ok<UByte, DecodeSliceError>(it) } ?: Result.Err<UByte, DecodeSliceError>(DecodeSliceError.OutputSliceTooSmall))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(tryResult.errValue()) } = hiByte
+        when (val tryResult = (output.getOrNull(outputIndex1)?.let { Result.Ok<UByte, DecodeSliceError>(it) } ?: Result.Err<UByte, DecodeSliceError>(DecodeSliceError.OutputSliceTooSmall))) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(tryResult.errValue()) } = hiByte
         outputIndex1 += 1
     }
     return Result.Ok<DecodeMetadata, DecodeSliceError>(DecodeMetadata.new(outputIndex1, if (paddingBytesCount > 0) {

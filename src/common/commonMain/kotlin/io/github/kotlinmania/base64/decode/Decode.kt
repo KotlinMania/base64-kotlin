@@ -7,6 +7,7 @@ import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.core.error.Error
+import io.github.kotlinmania.rustlang.core.fmt.Formatter
 import io.github.kotlinmania.rustlang.core.result.Result
 
 /**
@@ -22,19 +23,30 @@ public sealed class DecodeError : Error {
      * This error may also indicate that extraneous trailing input bytes are present, causing
      * otherwise valid padding to no longer be the last bytes of input.
      */
-    public data class InvalidByte(public var field0: Int, public var field1: UByte) : DecodeError()
+    public data class InvalidByte(
+        public var field0: Int,
+        public var field1: UByte,
+    ) : DecodeError()
+
     /**
      * The length of the input, as measured in valid base64 symbols, is invalid.
      * There must be 2-4 symbols in the last input quad.
      */
-    public data class InvalidLength(public var value: Int) : DecodeError()
+    public data class InvalidLength(
+        public var value: Int,
+    ) : DecodeError()
+
     /**
      * The last non-padding input symbol's encoded 6 bits have nonzero bits that will be discarded.
      * This is indicative of corrupted or truncated Base64.
      * Unlike [DecodeError.InvalidByte], which reports symbols that aren't in the alphabet,
      * this error is for symbols that are in the alphabet but represent nonsensical encodings.
      */
-    public data class InvalidLastSymbol(public var field0: Int, public var field1: UByte) : DecodeError()
+    public data class InvalidLastSymbol(
+        public var field0: Int,
+        public var field1: UByte,
+    ) : DecodeError()
+
     /**
      * The nature of the padding was not as configured: absent or incorrect when it must be
      * canonical, or present when it must be absent, etc.
@@ -43,21 +55,21 @@ public sealed class DecodeError : Error {
 
     public fun rustEquals(other: DecodeError): Boolean = this == other
 
-    public open fun fmt(f: StringBuilder): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
+    public open fun fmt(f: Formatter): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
         when (this) {
             is DecodeError.InvalidByte -> {
                 val (index, byte) = this
-                run { f.append("Invalid symbol $byte, offset $index."); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+                f.writeStr("Invalid symbol $byte, offset $index.")
             }
             is DecodeError.InvalidLength -> {
                 val (len) = this
-                run { f.append("Invalid input length: $len"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+                f.writeStr("Invalid input length: $len")
             }
             is DecodeError.InvalidLastSymbol -> {
                 val (index1, byte1) = this
-                run { f.append("Invalid last symbol $byte1, offset $index1."); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+                f.writeStr("Invalid last symbol $byte1, offset $index1.")
             }
-            DecodeError.InvalidPadding -> run { f.append("Invalid padding"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+            DecodeError.InvalidPadding -> f.writeStr("Invalid padding")
         }
 }
 
@@ -68,7 +80,10 @@ public sealed class DecodeSliceError : Error {
     /**
      * A [DecodeError] occurred
      */
-    public data class DecodeError(public var value: io.github.kotlinmania.base64.decode.DecodeError) : DecodeSliceError()
+    public data class DecodeError(
+        public var value: io.github.kotlinmania.base64.decode.DecodeError,
+    ) : DecodeSliceError()
+
     /**
      * The provided slice is too small.
      */
@@ -76,13 +91,13 @@ public sealed class DecodeSliceError : Error {
 
     public fun rustEquals(other: DecodeSliceError): Boolean = this == other
 
-    public open fun fmt(f: StringBuilder): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
+    public open fun fmt(f: Formatter): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
         when (this) {
             is DecodeSliceError.DecodeError -> {
                 val (e) = this
-                run { f.append("DecodeError: $e"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+                f.writeStr("DecodeError: $e")
             }
-            DecodeSliceError.OutputSliceTooSmall -> run { f.append("Output slice too small"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+            DecodeSliceError.OutputSliceTooSmall -> f.writeStr("Output slice too small")
         }
 
     public override fun source(): Error? =
@@ -98,6 +113,28 @@ public sealed class DecodeSliceError : Error {
         public fun from(e: io.github.kotlinmania.base64.decode.DecodeError): DecodeSliceError = DecodeSliceError.DecodeError(e)
     }
 }
+
+/**
+ * Decode base64 using the [`STANDARD` engine](STANDARD).
+ *
+ * See [Engine.decode].
+ */
+public fun decode(input: List<UByte>): Result<Vec<UByte, Global>, DecodeError> = STANDARD.decode(input)
+
+/**
+ * Decode from string reference as octets using the specified [Engine].
+ *
+ * See [Engine.decode].
+ * Returns a `Result` containing a `Vec<UByte>`.
+ */
+public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> decodeEngine(input: List<UByte>, engine: E): Result<Vec<UByte, Global>, DecodeError> = engine.decode(input)
+
+/**
+ * Decode from string reference as octets.
+ *
+ * See [Engine.decodeVec].
+ */
+public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> decodeEngineVec(input: List<UByte>, buffer: Vec<UByte, Global>, engine: E): Result<Unit, DecodeError> = engine.decodeVec(input, buffer)
 
 /**
  * Decode the input into the provided output slice.
@@ -127,30 +164,3 @@ public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> decodeEn
  * ```
  */
 public fun decodedLenEstimate(encodedLen: Int): Int = STANDARD.internalDecodedLenEstimate(encodedLen).decodedLenEstimate()
-
-public class InlineTests {
-    /**
-     * Decode base64 using the [`STANDARD` engine](STANDARD).
-     *
-     * See [Engine.decode].
-     */
-    @kotlin.test.Test
-    public fun decode(input: List<UByte>): Result<Vec<UByte, Global>, DecodeError> = STANDARD.decode(input)
-
-    /**
-     * Decode from string reference as octets using the specified [Engine].
-     *
-     * See [Engine.decode].
-     * Returns a `Result` containing a `Vec<UByte>`.
-     */
-    @kotlin.test.Test
-    public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> decodeEngine(input: List<UByte>, engine: E): Result<Vec<UByte, Global>, DecodeError> = engine.decode(input)
-
-    /**
-     * Decode from string reference as octets.
-     *
-     * See [Engine.decodeVec].
-     */
-    @kotlin.test.Test
-    public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> decodeEngineVec(input: List<UByte>, buffer: Vec<UByte, Global>, engine: E): Result<Unit, DecodeError> = engine.decodeVec(input, buffer)
-}

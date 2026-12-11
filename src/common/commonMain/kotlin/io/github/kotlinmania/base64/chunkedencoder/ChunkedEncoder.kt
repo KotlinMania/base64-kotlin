@@ -15,7 +15,7 @@ public typealias Error = Unit
 /**
  * The output mechanism for ChunkedEncoder's encoded bytes.
  */
-public interface Sink<out Error> {
+public interface Sink<Error> {
     /**
      * Handle a chunk of encoded base64 data (as UTF-8 bytes)
      */
@@ -41,7 +41,10 @@ public open class ChunkedEncoder<E : Engine<Config, DecodeEstimate>, Config, Dec
                 // Pad output to multiple of four bytes if required by config.
                 len += addPadding(len, buf.subList(len, buf.size))
             }
-            when (val tryResult = sink.writeEncodedBytes(buf[0 until len])) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Unit, Error>(tryResult.errValue()) }
+            when (val tryResult = sink.writeEncodedBytes(buf[0 until len])) {
+                is Result.Ok<*, *> -> tryResult.okValue()
+                is Result.Err<*, *> -> return Result.Err<Unit, Error>(tryResult.errValue())
+            }
         }
         return Result.Ok<Unit, Error>(Unit)
     }

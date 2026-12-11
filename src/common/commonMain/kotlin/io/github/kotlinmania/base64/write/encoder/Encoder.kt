@@ -4,8 +4,10 @@
 package io.github.kotlinmania.base64.write.encoder
 
 import io.github.kotlinmania.base64.engine.Engine
-import io.github.kotlinmania.rustlang.core.cmp.min
+import io.github.kotlinmania.rustlang.alloc.io.impls.flush
+import io.github.kotlinmania.rustlang.alloc.io.impls.write
 import io.github.kotlinmania.rustlang.core.fmt.Error
+import io.github.kotlinmania.rustlang.core.fmt.Formatter
 import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
 import io.github.kotlinmania.rustlang.core.io.error.Result
 import io.github.kotlinmania.rustlang.core.io.write.Write
@@ -38,7 +40,7 @@ public val MIN_ENCODE_CHUNK_SIZE: Int = 3
  * import base64.engine.generalPurpose
  * import base64.engine.generalpurpose.STANDARD
  * import base64.write.EncoderWriter
- * import io.github.kotlinmania.rustlang.std.io.Write
+ * import io.github.kotlinmania.rustlang.core.io.write.Write
  *
  * // use a vec as the simplest possible `Write` -- in real code this is probably a file, etc.
  * var enc = EncoderWriter.new(Vec.new(), STANDARD)
@@ -103,12 +105,13 @@ public open class EncoderWriter<E : Engine<Config, DecodeEstimate>, W : Write<W>
      * panic safety: don't write again in destructor if writer panicked while we were writing to it
      */
     public var panicked: Boolean,
-) : Write<EncoderWriter<E, W, Config, DecodeEstimate>>, AutoCloseable {
+) : Write<EncoderWriter<E, W, Config, DecodeEstimate>>,
+    AutoCloseable {
     override fun close() {
         this.drop()
     }
 
-    public open fun fmt(f: StringBuilder): RustResult<Unit, Error> = run { f.append("extra_input: ${this.extraInput} extra_input_occupied_len:${this.extraInputOccupiedLen} output[..5]: ${((this.output).sliceArray(0 until 5))} output_occupied_len: ${this.outputOccupiedLen}"); RustResult.Ok<Unit, Error>(Unit) }
+    public open fun fmt(f: Formatter): RustResult<Unit, Error> = f.writeStr("extra_input: ${this.extraInput} extra_input_occupied_len:${this.extraInputOccupiedLen} output[..5]: ${((this.output).sliceArray(0 until 5))} output_occupied_len: ${this.outputOccupiedLen}")
 
     /**
      * Encode all remaining buffered data and write it, including any trailing incomplete input
@@ -134,7 +137,10 @@ public open class EncoderWriter<E : Engine<Config, DecodeEstimate>, W : Write<W>
         if (this.delegate == null) {
             error("Encoder has already had finish() called")
         }
-        when (val tryResult = this.writeFinalLeftovers()) { is RustResult.Ok -> tryResult.okValue(); is RustResult.Err -> return RustResult.Err<W, io.github.kotlinmania.rustlang.core.io.error.Error>(tryResult.errValue()) }
+        when (val tryResult = this.writeFinalLeftovers()) {
+            is RustResult.Ok<*, *> -> tryResult.okValue()
+            is RustResult.Err<*, *> -> return RustResult.Err<W, io.github.kotlinmania.rustlang.core.io.error.Error>(tryResult.errValue())
+        }
         val writer = (this.delegate.also { this.delegate = null } ?: error("Writer must be present"))
         return RustResult.Ok<W, io.github.kotlinmania.rustlang.core.io.error.Error>(writer)
     }
@@ -148,11 +154,17 @@ public open class EncoderWriter<E : Engine<Config, DecodeEstimate>, W : Write<W>
             // writer, so just no-op
             return RustResult.Ok<Unit, io.github.kotlinmania.rustlang.core.io.error.Error>(Unit)
         }
-        when (val tryResult = this.writeAllEncodedOutput()) { is RustResult.Ok -> tryResult.okValue(); is RustResult.Err -> return RustResult.Err<Unit, io.github.kotlinmania.rustlang.core.io.error.Error>(tryResult.errValue()) }
+        when (val tryResult = this.writeAllEncodedOutput()) {
+            is RustResult.Ok<*, *> -> tryResult.okValue()
+            is RustResult.Err<*, *> -> return RustResult.Err<Unit, io.github.kotlinmania.rustlang.core.io.error.Error>(tryResult.errValue())
+        }
         if (this.extraInputOccupiedLen > 0) {
             val encodedLen = this.engine.encodeSlice(((this.extraInput).sliceArray(0 until this.extraInputOccupiedLen)), this.output.toMutableList()).expect("buffer is large enough")
             this.outputOccupiedLen = encodedLen
-            when (val tryResult = this.writeAllEncodedOutput()) { is RustResult.Ok -> tryResult.okValue(); is RustResult.Err -> return RustResult.Err<Unit, io.github.kotlinmania.rustlang.core.io.error.Error>(tryResult.errValue()) }
+            when (val tryResult = this.writeAllEncodedOutput()) {
+                is RustResult.Ok<*, *> -> tryResult.okValue()
+                is RustResult.Err<*, *> -> return RustResult.Err<Unit, io.github.kotlinmania.rustlang.core.io.error.Error>(tryResult.errValue())
+            }
             // write succeeded, do not write the encoding of extra again if finish() is retried
             this.extraInputOccupiedLen = 0
         }
@@ -326,7 +338,7 @@ public open class EncoderWriter<E : Engine<Config, DecodeEstimate>, W : Write<W>
         check(MAX_INPUT_LEN == maxInputLen || MAX_INPUT_LEN == maxInputLen + MIN_ENCODE_CHUNK_SIZE)
         // encode complete triples only
         val inputCompleteChunksLen = input2.size - (input2.size % MIN_ENCODE_CHUNK_SIZE)
-        val inputChunksToEncodeLen = min(inputCompleteChunksLen, maxInputLen)
+        val inputChunksToEncodeLen = minOf(inputCompleteChunksLen, maxInputLen)
         check(0 == maxInputLen % MIN_ENCODE_CHUNK_SIZE)
         check(0 == inputChunksToEncodeLen % MIN_ENCODE_CHUNK_SIZE)
         encodedSize += run { val subSlice1 = this.output.sliceArray(encodedSize until this.output.size); try { this.engine.internalEncode(((input2).subList(0, (inputChunksToEncodeLen))), subSlice1) } finally { subSlice1.copyInto(this.output, destinationOffset = encodedSize) } }
@@ -348,7 +360,10 @@ public open class EncoderWriter<E : Engine<Config, DecodeEstimate>, W : Write<W>
      * The first error that is not of [ErrorKind.Interrupted] will be returned.
      */
     public override fun flush(): Result<Unit> {
-        when (val tryResult = this.writeAllEncodedOutput()) { is RustResult.Ok -> tryResult.okValue(); is RustResult.Err -> return RustResult.Err<Unit, io.github.kotlinmania.rustlang.core.io.error.Error>(tryResult.errValue()) }
+        when (val tryResult = this.writeAllEncodedOutput()) {
+            is RustResult.Ok<*, *> -> tryResult.okValue()
+            is RustResult.Err<*, *> -> return RustResult.Err<Unit, io.github.kotlinmania.rustlang.core.io.error.Error>(tryResult.errValue())
+        }
         return (this.delegate ?: error("Writer must be present")).flush()
     }
 

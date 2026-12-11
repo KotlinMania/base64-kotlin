@@ -26,11 +26,12 @@ import io.github.kotlinmania.base64.read.decoder.DecoderReader
 import io.github.kotlinmania.base64.tests.assertEncodeSanity
 import io.github.kotlinmania.base64.tests.randomAlphabet
 import io.github.kotlinmania.base64.tests.randomConfig
-import io.github.kotlinmania.rand.Rng
 import io.github.kotlinmania.rand.SeedableRng
-import io.github.kotlinmania.rand.distr.Distribution
-import io.github.kotlinmania.rand.distr.Uniform
+import io.github.kotlinmania.rand.distr.distribution.Distribution
+import io.github.kotlinmania.rand.distr.uniform.Uniform
 import io.github.kotlinmania.rand.distributions
+import io.github.kotlinmania.rand.rng.Rng
+import io.github.kotlinmania.rand.rng.gen
 import io.github.kotlinmania.rand.rngs.SmallRng
 import io.github.kotlinmania.rstest.rstest
 import io.github.kotlinmania.rstestreuse.apply
@@ -42,9 +43,13 @@ import io.github.kotlinmania.rustlang.alloc.vec.new
 import io.github.kotlinmania.rustlang.alloc.vec.withCapacity
 import io.github.kotlinmania.rustlang.core.U128
 import io.github.kotlinmania.rustlang.core.clone.clone
+import io.github.kotlinmania.rustlang.core.mem.NativeHandleTypeLayout
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
+import io.github.kotlinmania.rustlang.core.mem.ReprKind
+import io.github.kotlinmania.rustlang.core.mem.StructLayout
+import io.github.kotlinmania.rustlang.core.mem.StructTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.TransparentTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.TypeLayout
-import io.github.kotlinmania.rustlang.core.mem.UnresolvedTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.allocateNativeCell
 import io.github.kotlinmania.rustlang.core.mem.get
 import io.github.kotlinmania.rustlang.core.num.saturatingSub
@@ -67,7 +72,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> allEngines(engineWrapper: E) {}
 internal fun <Engine, E : EngineWrapper<Engine>> allEnginesExceptDecoderReader(engineWrapper: E) {}
 
 internal fun <Engine, E : EngineWrapper<Engine>> rfcTestVectorsStdAlphabet(engineWrapper: E, standardEFn: () -> Engine, standardUnpaddedEFn: () -> Engine) {
-    val data = Vec.from(listOf(Pair("", ""), Pair("f", "Zg=="), Pair("fo", "Zm8="), Pair("foo", "Zm9v"), Pair("foob", "Zm9vYg=="), Pair("fooba", "Zm9vYmE="), Pair("foobar", "Zm9vYmFy")))
+    val data = Vec.from(listOf(Pair("", ""), Pair("f", "Zg=="), Pair("fo", "Zm8="), Pair("foo", "Zm9v"), Pair("foob", "Zm9vYg=="), Pair("fooba", "Zm9vYmE="), Pair("foobar", "Zm9vYmFy")), NativeHandleTypeLayout<Pair<String, String>>())
     val engine = standardEFn()
     val engineNoPadding = standardUnpaddedEFn()
     for ((orig, encoded) in data) {
@@ -79,11 +84,11 @@ internal fun <Engine, E : EngineWrapper<Engine>> rfcTestVectorsStdAlphabet(engin
             val encodeLen = engineNoPadding.internalEncode(orig.encodeToByteArray().map { it.toUByte() }, encodeBuf.toMutableList())
             check(encodedWithoutPadding == fromUtf8(((encodeBuf).sliceArray(0 until encodeLen)).asList()).unwrap())
             val decodeLen = engineNoPadding.decodeSliceUnchecked(encodedWithoutPadding.encodeToByteArray().map { it.toUByte() }, decodeBuf.toMutableList()).unwrap()
-            check(orig.len() == decodeLen)
+            check(orig.length == decodeLen)
             check(orig == fromUtf8(((decodeBuf).sliceArray(0 until decodeLen)).asList()).unwrap())
             // if there was any padding originally, the no padding engine won't decode it
             if (encoded.encodeToByteArray().map { it.toUByte() }.contains(PAD_BYTE)) {
-                check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidPadding)).rustEquals(engineNoPadding.decode(encoded)))
+                check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidPadding)).rustEquals(engineNoPadding.decode(encoded)))
             }
         }
         // padded
@@ -95,11 +100,11 @@ internal fun <Engine, E : EngineWrapper<Engine>> rfcTestVectorsStdAlphabet(engin
             val padLen = run { val subSlice1 = encodeBuf1.sliceArray(encodeLen1 until encodeBuf1.size); try { addPadding(encodeLen1, subSlice1) } finally { subSlice1.copyInto(encodeBuf1, destinationOffset = encodeLen1) } }
             check(encoded.encodeToByteArray().map { it.toUByte() } == ((encodeBuf1).sliceArray(0 until encodeLen1 + padLen)))
             val decodeLen1 = engine.decodeSliceUnchecked(encoded.encodeToByteArray().map { it.toUByte() }, decodeBuf1.toMutableList()).unwrap()
-            check(orig.len() == decodeLen1)
+            check(orig.length == decodeLen1)
             check(orig == fromUtf8(((decodeBuf1).sliceArray(0 until decodeLen1)).asList()).unwrap())
             // if there was (canonical) padding, and we remove it, the standard engine won't decode
             if (encoded.encodeToByteArray().map { it.toUByte() }.contains(PAD_BYTE)) {
-                check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidPadding)).rustEquals(engine.decode(encodedWithoutPadding)))
+                check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidPadding)).rustEquals(engine.decode(encodedWithoutPadding)))
             }
         }
     }
@@ -107,8 +112,8 @@ internal fun <Engine, E : EngineWrapper<Engine>> rfcTestVectorsStdAlphabet(engin
 
 internal fun <Engine, E : EngineWrapper<Engine>> roundtripRandom(engineWrapper: E, randomEFn: (R) -> Engine) {
     val rng = seededRng()
-    val origData = Vec.new<UByte>()
-    val encodeBuf = Vec.new<UByte>()
+    val origData = Vec.new<UByte>(PrimitiveLayouts.U8)
+    val encodeBuf = Vec.new<UByte>(PrimitiveLayouts.U8)
     val decodeBuf = Vec.new()
     val lenRange = Uniform.new(1, 1000)
     for (unused in 0 until 10000) {
@@ -127,8 +132,8 @@ internal fun <Engine, E : EngineWrapper<Engine>> roundtripRandom(engineWrapper: 
 
 internal fun <Engine, E : EngineWrapper<Engine>> encodeDoesntWriteExtraBytes(engineWrapper: E, randomEFn: (R) -> Engine) {
     val rng = seededRng()
-    val origData = Vec.new<UByte>()
-    val encodeBuf = Vec.new<UByte>()
+    val origData = Vec.new<UByte>(PrimitiveLayouts.U8)
+    val encodeBuf = Vec.new<UByte>(PrimitiveLayouts.U8)
     val encodeBufBackup = Vec.new()
     val inputLenRange = Uniform.new(0, 1000)
     for (unused in 0 until 10000) {
@@ -178,7 +183,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> encodeEngineSliceFitsIntoPrecis
         val engine = randomEFn(rng)
         val encodedSize = encodedLen(inputLen, engine.config().encodePadding())!!
         encodedData.resize(encodedSize, 0)
-        check(encodedSize == engine.encodeSlice(origData, encodedData).unwrap())
+        check(encodedSize == engine.encodeSlice(origData, encodedData.asMutSlice()).unwrap())
         assertEncodeSanity(fromUtf8(((encodedData).asSlice().subList(0, encodedSize))).unwrap(), engine.config().encodePadding(), inputLen)
         engine.decodeVec(((encodedData).asSlice().subList(0, encodedSize)), decoded).unwrap()
         check(origData == decoded)
@@ -187,9 +192,9 @@ internal fun <Engine, E : EngineWrapper<Engine>> encodeEngineSliceFitsIntoPrecis
 
 internal fun <Engine, E> decodeDoesntWriteExtraBytes(engineWrapper: E, randomEFn: (R) -> Engine) where E : EngineWrapper<Engine> {
     val rng = seededRng()
-    val origData = Vec.new<UByte>()
+    val origData = Vec.new<UByte>(PrimitiveLayouts.U8)
     val encodeBuf = Vec.new()
-    val decodeBuf = Vec.new<UByte>()
+    val decodeBuf = Vec.new<UByte>(PrimitiveLayouts.U8)
     val decodeBufBackup = Vec.new()
     val lenRange = Uniform.new(1, 1000)
     for (unused in 0 until 10000) {
@@ -219,13 +224,13 @@ internal fun <Engine, E> decodeDoesntWriteExtraBytes(engineWrapper: E, randomEFn
 internal fun <Engine, E : EngineWrapper<Engine>> decodeDetectInvalidLastSymbol(engineWrapper: E, standardEFn: () -> Engine) {
     // 0xFF -> "/w==", so all letters > w, 0-9, and '+', '/' should get InvalidLastSymbol
     val engine = standardEFn()
-    check((Result.Ok<Vec<UByte>, DecodeError>(Vec.from(listOf(0x89u.toUByte(), 0x85u.toUByte())))).rustEquals(engine.decode("iYU=")))
-    check((Result.Ok<Vec<UByte>, DecodeError>(Vec.from(listOf(0xFFu.toUByte())))).rustEquals(engine.decode("/w==")))
-    for ((suffix, offset) in Vec.from(listOf(Pair("/x==", 1), Pair("/z==", 1), Pair("/0==", 1), Pair("/9==", 1), Pair("/+==", 1), Pair("//==", 1), Pair("iYV=", 2), Pair("iYW=", 2), Pair("iYX=", 2)))) {
+    check((Result.Ok<Vec<UByte, Global>, DecodeError>(Vec.from(listOf(0x89u.toUByte(), 0x85u.toUByte()), PrimitiveLayouts.U8))).rustEquals(engine.decode("iYU=")))
+    check((Result.Ok<Vec<UByte, Global>, DecodeError>(Vec.from(listOf(0xFFu.toUByte()), PrimitiveLayouts.U8))).rustEquals(engine.decode("/w==")))
+    for ((suffix, offset) in Vec.from(listOf(Pair("/x==", 1), Pair("/z==", 1), Pair("/0==", 1), Pair("/9==", 1), Pair("/+==", 1), Pair("//==", 1), Pair("iYV=", 2), Pair("iYW=", 2), Pair("iYX=", 2)), NativeHandleTypeLayout<Pair<String, Int>>())) {
         for (prefixQuads in 0 until 256) {
             val encoded = "AAAA".repeat(prefixQuads)
             encoded.pushStr(suffix)
-            check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidLastSymbol(encoded.len() - 4 + offset, suffix.encodeToByteArray().map { it.toUByte() }[offset]))).rustEquals(engine.decode(encoded.asStr())))
+            check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidLastSymbol(encoded.len() - 4 + offset, suffix.encodeToByteArray().map { it.toUByte() }[offset]))).rustEquals(engine.decode(encoded.asStr())))
         }
     }
 }
@@ -233,14 +238,14 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeDetectInvalidLastSymbol(e
 internal fun <Engine, E : EngineWrapper<Engine>> decodeDetect1ValidSymbolInLastQuadInvalidLength(engineWrapper: E, standardWithPadModeEFn: (Boolean, DecodePaddingMode) -> Engine) {
     for (len in (0 until 256).map({ len -> len * 4 + 1 })) {
         for (mode in allPadModes()) {
-            val input = Vec.fromElem(65u.toUByte(), (len).toInt())
+            val input = Vec.fromElem(65u.toUByte(), (len).toInt(), PrimitiveLayouts.U8)
             val engine = standardWithPadModeEFn(true, mode)
-            check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidLength(len))).rustEquals(engine.decode(input)))
+            check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidLength(len))).rustEquals(engine.decode(input)))
             // if we add padding, then the first pad byte in the quad is invalid because it should
             // be the second symbol
             for (unused in 0 until 3) {
                 input.push(PAD_BYTE)
-                check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidByte(len, PAD_BYTE))).rustEquals(engine.decode(input)))
+                check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidByte(len, PAD_BYTE))).rustEquals(engine.decode(input)))
             }
         }
     }
@@ -249,14 +254,14 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeDetect1ValidSymbolInLastQ
 internal fun <Engine, E : EngineWrapper<Engine>> decodeDetect1InvalidByteInLastQuadInvalidByte(engineWrapper: E, standardWithPadModeEFn: (Boolean, DecodePaddingMode) -> Engine) {
     for (prefixLen in (0 until 256).map({ len -> len * 4 })) {
         for (mode in allPadModes()) {
-            val input = Vec.fromElem(65u.toUByte(), (prefixLen).toInt())
+            val input = Vec.fromElem(65u.toUByte(), (prefixLen).toInt(), PrimitiveLayouts.U8)
             input.push(42u.toUByte())
             val engine = standardWithPadModeEFn(true, mode)
-            check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidByte(prefixLen, 42u.toUByte()))).rustEquals(engine.decode(input)))
+            check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidByte(prefixLen, 42u.toUByte()))).rustEquals(engine.decode(input)))
             // adding padding doesn't matter
             for (unused in 0 until 3) {
                 input.push(PAD_BYTE)
-                check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidByte(prefixLen, 42u.toUByte()))).rustEquals(engine.decode(input)))
+                check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidByte(prefixLen, 42u.toUByte()))).rustEquals(engine.decode(input)))
             }
         }
     }
@@ -266,10 +271,10 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeDetectInvalidLastSymbolEv
     val engine = standardEFn()
     val base64ToBytes = mutableMapOf()
     for (b in 0u.toUByte()..255u.toUByte()) {
-        val b64 = Vec.fromElem(0u.toUByte(), 4)
+        val b64 = Vec.fromElem(0u.toUByte(), 4, PrimitiveLayouts.U8)
         check(2 == engine.internalEncode(listOf(b), b64.asSlice()))
         run { val subSlice1 = b64.asSlice().subList(2, b64.len()).toMutableList(); try { addPadding(2, subSlice1) } finally { for (subIdx1 in subSlice1.indices) b64.set((2) + subIdx1, subSlice1[subIdx1]) } }
-        check(base64ToBytes.put(b64, Vec.from(listOf(b))) == null)
+        check(base64ToBytes.put(b64, Vec.from(listOf(b), PrimitiveLayouts.U8)) == null)
     }
     // every possible combination of trailing symbols must either decode to 1 byte or get InvalidLastSymbol, with or without any leading chunks
     val prefix = Vec.new()
@@ -287,11 +292,11 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeDetectInvalidLastSymbolEv
                 clone.extendFromSlice(symbols)
                 val decodedPrefixLen = prefix.len() / 4 * 3
                 when (val matchVal = base64ToBytes.get(symbols)) {
-                    null -> check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidLastSymbol(1, s2))).rustEquals(engine.decode(symbols)))
+                    null -> check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidLastSymbol(1, s2))).rustEquals(engine.decode(symbols)))
                     else -> {
                         val bytes = matchVal
                         val res = engine.decode(clone).map({ decoded -> Vec.from(((decoded).asSlice().subList(decodedPrefixLen, (decoded).len()))) })
-                        check((Result.Ok<R, DecodeError>(bytes.clone())).rustEquals(res))
+                        check((Result.Ok<U, DecodeError>(bytes.clone())).rustEquals(res))
                     }
                 }
             }
@@ -308,7 +313,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeDetectInvalidLastSymbolEv
         bytes[0] = b1
         for (b2 in 0u.toUByte()..255u.toUByte()) {
             bytes[1] = b2
-            val b64 = Vec.fromElem(0u.toUByte(), 4)
+            val b64 = Vec.fromElem(0u.toUByte(), 4, PrimitiveLayouts.U8)
             check(3 == engine.internalEncode(bytes.asList(), b64.asSlice()))
             run { val subSlice1 = b64.asSlice().subList(3, b64.len()).toMutableList(); try { addPadding(3, subSlice1) } finally { for (subIdx1 in subSlice1.indices) b64.set((3) + subIdx1, subSlice1[subIdx1]) } }
             val v = Vec.withCapacity(2)
@@ -321,7 +326,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeDetectInvalidLastSymbolEv
     val input = Vec.new()
     for (unused in 0 until 256) {
         input.clear()
-        input.extendFromSlice(prefix)
+        input.extendFromSlice(prefix.asSlice())
         val symbols = UByteArray(4) { 0u.toUByte() }
         for (s1 in STANDARD.symbols.iter()) {
             symbols[0] = s1
@@ -335,11 +340,11 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeDetectInvalidLastSymbolEv
                     input.extendFromSlice(symbols)
                     val decodedPrefixLen = prefix.len() / 4 * 3
                     when (val matchVal = base64ToBytes.get(symbols)) {
-                        null -> check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidLastSymbol(2, s3))).rustEquals(engine.decode(symbols)))
+                        null -> check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidLastSymbol(2, s3))).rustEquals(engine.decode(symbols)))
                         else -> {
                             val bytes1 = matchVal
                             val res = engine.decode(input).map({ decoded -> Vec.from(((decoded).asSlice().subList(decodedPrefixLen, (decoded).len()))) })
-                            check((Result.Ok<R, DecodeError>(bytes1.clone())).rustEquals(res))
+                            check((Result.Ok<U, DecodeError>(bytes1.clone())).rustEquals(res))
                         }
                     }
                 }
@@ -355,7 +360,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeInvalidTrailingBitsIgnore
         val decoded = engine.decode(prefixed)
         // prefix is always complete chunks
         val decodedPrefixLen = b64PrefixLen / 4 * 3
-        check((Result.Ok<R, DecodeError>(expectedDecodeBytes)).rustEquals(decoded.map({ v -> Vec.from(((v).asSlice().subList(decodedPrefixLen, (v).len()))) })))
+        check((Result.Ok<U, DecodeError>(expectedDecodeBytes)).rustEquals(decoded.map({ v -> Vec.from(((v).asSlice().subList(decodedPrefixLen, (v).len()))) })))
     }
     val strict = standardEFn()
     val forgiving = standardAllowTrailingBitsEFn()
@@ -380,8 +385,8 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeInvalidTrailingBitsIgnore
 
 internal fun <Engine, E : EngineWrapper<Engine>> decodeInvalidByteError(engineWrapper: E, randomAlphabetEFn: (R, Alphabet) -> Engine) {
     val rng = seededRng()
-    val origData = Vec.new<UByte>()
-    val encodeBuf = Vec.new<UByte>()
+    val origData = Vec.new<UByte>(PrimitiveLayouts.U8)
+    val encodeBuf = Vec.new<UByte>(PrimitiveLayouts.U8)
     val decodeBuf = Vec.new()
     val lenRange = Uniform.new(1, 1000)
     for (unused in 0 until 100000) {
@@ -397,7 +402,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeInvalidByteError(engineWr
         val invalidByte: UByte =
             run loopBlock0@{
                 while (true) {
-                    val byte: UByte = rng.gen().toUByte()
+                    val byte: UByte = rng.gen()
                     if (alphabet.symbols.contains(byte) || byte == PAD_BYTE) {
                         continue
                     } else {
@@ -494,7 +499,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodePaddingStartsBeforeFinalC
             // no non-padding after padding in this test, so padding goes to the end
             val paddingStart = encoded.len() - paddingLen
             encoded[paddingStart until encoded.size].fill(PAD_BYTE)
-            check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidByte(paddingStart, PAD_BYTE))).rustEquals(engine.decode(encoded)))
+            check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidByte(paddingStart, PAD_BYTE))).rustEquals(engine.decode(encoded)))
         }
     }
 }
@@ -520,7 +525,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeTooLittleDataBeforePaddin
                 val encoded = "ABCD".repeat(prefixQuadLen).intoBytes()
                 encoded.resize(encoded.len() + suffixDataLen, 65u.toUByte())
                 encoded.resize(encoded.len() + paddingLen, PAD_BYTE)
-                check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidByte(prefixQuadLen * 4 + suffixDataLen, PAD_BYTE))).rustEquals(engine.decode(encoded)))
+                check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidByte(prefixQuadLen * 4 + suffixDataLen, PAD_BYTE))).rustEquals(engine.decode(encoded)))
             }
         }
     }
@@ -567,7 +572,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeMalleabilityTestCase2Byte
  * Requires canonical padding -> accepts 2 + 2, 3 + 1, 4 + 0 final quad configurations
  */
 internal fun <Engine, E : EngineWrapper<Engine>> decodePadModeRequiresCanonicalAcceptsCanonical(engineWrapper: E, standardWithPadModeEFn: (Boolean, DecodePaddingMode) -> Engine) {
-    assertAllSuffixesOk(standardWithPadModeEFn(true, DecodePaddingMode.RequireCanonical), Vec.from(listOf("/w==", "iYU=", "AAAA")))
+    assertAllSuffixesOk(standardWithPadModeEFn(true, DecodePaddingMode.RequireCanonical), Vec.from(listOf("/w==", "iYU=", "AAAA"), NativeHandleTypeLayout<String>()))
 }
 
 /**
@@ -581,7 +586,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodePadModeRequiresCanonicalR
             val encoded = "AAAA".repeat(numPrefixQuads)
             encoded.pushStr(suffix)
             val res = engine.decode(encoded)
-            check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidPadding)).rustEquals(res))
+            check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidPadding)).rustEquals(res))
         }
     }
 }
@@ -590,7 +595,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodePadModeRequiresCanonicalR
  * Requires no padding -> accepts 2 + 0, 3 + 0, 4 + 0 final chunk configuration
  */
 internal fun <Engine, E : EngineWrapper<Engine>> decodePadModeRequiresNoPaddingAcceptsNoPadding(engineWrapper: E, standardWithPadModeEFn: (Boolean, DecodePaddingMode) -> Engine) {
-    assertAllSuffixesOk(standardWithPadModeEFn(true, DecodePaddingMode.RequireNone), Vec.from(listOf("/w", "iYU", "AAAA")))
+    assertAllSuffixesOk(standardWithPadModeEFn(true, DecodePaddingMode.RequireNone), Vec.from(listOf("/w", "iYU", "AAAA"), NativeHandleTypeLayout<String>()))
 }
 
 /**
@@ -604,7 +609,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodePadModeRequiresNoPaddingR
             val encoded = "AAAA".repeat(numPrefixQuads)
             encoded.pushStr(suffix)
             val res = engine.decode(encoded)
-            check((Result.Err<Vec<UByte>, DecodeError>(DecodeError.InvalidPadding)).rustEquals(res))
+            check((Result.Err<Vec<UByte, Global>, DecodeError>(DecodeError.InvalidPadding)).rustEquals(res))
         }
     }
 }
@@ -613,7 +618,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodePadModeRequiresNoPaddingR
  * Indifferent padding accepts 2 + 0-2, 3 + 0-1, 4 + 0 final chunk configuration
  */
 internal fun <Engine, E : EngineWrapper<Engine>> decodePadModeIndifferentPaddingAcceptsAnything(engineWrapper: E, standardWithPadModeEFn: (Boolean, DecodePaddingMode) -> Engine) {
-    assertAllSuffixesOk(standardWithPadModeEFn(true, DecodePaddingMode.Indifferent), Vec.from(listOf("/w", "/w=", "/w==", "iYU", "iYU=", "AAAA")))
+    assertAllSuffixesOk(standardWithPadModeEFn(true, DecodePaddingMode.Indifferent), Vec.from(listOf("/w", "/w=", "/w==", "iYU", "iYU=", "AAAA"), NativeHandleTypeLayout<String>()))
 }
 
 // DecoderReader pseudo-engine can't handle DecodePaddingMode.RequireNone since it will decode
@@ -794,7 +799,7 @@ internal fun <Engine, E : EngineWrapper<Engine>> decodeSliceCheckedFailsGraceful
                 decodeBuf.resize(decodeBufLen, 0)
                 check(DecodeSliceError.OutputSliceTooSmall == engine.decodeSlice(encoded, decodeBuf.asSlice()).unwrapErr())
                 // internal method works the same
-                check(DecodeSliceError.OutputSliceTooSmall == engine.internalDecode(encoded.encodeToByteArray().map { it.toUByte() }, decodeBuf.asSlice(), engine.internalDecodedLenEstimate(encoded.length)).unwrapErr())
+                check(DecodeSliceError.OutputSliceTooSmall == engine.internalDecode(encoded.asBytes(), decodeBuf.asSlice(), engine.internalDecodedLenEstimate(encoded.len())).unwrapErr())
             }
             decodeBuf.resize(originalLen, 0)
             rng.fill(decodeBuf.asSlice())
@@ -899,6 +904,22 @@ public open class GeneralPurposeWrapper : EngineWrapper<GeneralPurpose> {
     public override fun <R : Rng> randomAlphabet(rng: R, alphabet: Alphabet): GeneralPurpose = Companion.randomAlphabet<R>(rng, alphabet)
 
     public companion object {
+        public val TYPE_LAYOUT: StructTypeLayout<GeneralPurposeWrapper> =
+            StructTypeLayout(
+                StructLayout.compute(
+                    name = "GeneralPurposeWrapper",
+                    fields = emptyList(),
+                    repr = ReprKind.RUST,
+                ),
+                { addr ->
+                    GeneralPurposeWrapper()
+                },
+                { addr, value ->
+                },
+            )
+
+        public fun typeLayout(): StructTypeLayout<GeneralPurposeWrapper> = TYPE_LAYOUT
+
         public fun standard(): GeneralPurpose = GeneralPurpose.new(STANDARD, PAD)
 
         public fun standardUnpadded(): GeneralPurpose = GeneralPurpose.new(STANDARD, NO_PAD)
@@ -930,6 +951,22 @@ public open class NaiveWrapper : EngineWrapper<Naive> {
     public override fun <R : Rng> randomAlphabet(rng: R, alphabet: Alphabet): Naive = Companion.randomAlphabet<R>(rng, alphabet)
 
     public companion object {
+        public val TYPE_LAYOUT: StructTypeLayout<NaiveWrapper> =
+            StructTypeLayout(
+                StructLayout.compute(
+                    name = "NaiveWrapper",
+                    fields = emptyList(),
+                    repr = ReprKind.RUST,
+                ),
+                { addr ->
+                    NaiveWrapper()
+                },
+                { addr, value ->
+                },
+            )
+
+        public fun typeLayout(): StructTypeLayout<NaiveWrapper> = TYPE_LAYOUT
+
         public fun standard(): Naive = Naive.new(STANDARD, NaiveConfig(encodePadding = true, decodeAllowTrailingBits = false, decodePaddingMode = DecodePaddingMode.RequireCanonical))
 
         public fun standardUnpadded(): Naive = Naive.new(STANDARD, NaiveConfig(encodePadding = false, decodeAllowTrailingBits = false, decodePaddingMode = DecodePaddingMode.RequireNone))
@@ -961,13 +998,13 @@ public open class NaiveWrapper : EngineWrapper<Naive> {
  */
 public open class DecoderReaderEngine<E : Engine<Config, DecodeEstimate>, Config, DecodeEstimate> internal constructor(
     public val fieldStorage: MutPtr,
-    public val fieldLayout: TypeLayout<E> = UnresolvedTypeLayout(),
+    public val fieldLayout: TypeLayout<E> = NativeHandleTypeLayout(),
 ) : Engine<Config, DecodeEstimate> {
     public var engine: E
         get() = fieldLayout.readNative(fieldStorage.rawAddress)
         set(value) { fieldLayout.writeNative(fieldStorage.rawAddress, value) }
 
-    internal constructor(engine: E, fieldLayout: TypeLayout<E> = UnresolvedTypeLayout()) : this(allocateNativeCell(engine, fieldLayout), fieldLayout)
+    internal constructor(engine: E, fieldLayout: TypeLayout<E> = NativeHandleTypeLayout()) : this(allocateNativeCell(engine, fieldLayout), fieldLayout)
 
     public fun pointerLayout(): TypeLayout<DecoderReaderEngine<E, Config, DecodeEstimate>> = TransparentTypeLayout(fieldLayout, { ptr, layout -> DecoderReaderEngine<E, Config, DecodeEstimate>(ptr, layout) }, { it.engine })
 
@@ -981,28 +1018,35 @@ public open class DecoderReaderEngine<E : Engine<Config, DecodeEstimate>, Config
         // to avoid effects like not detecting invalid length due to progressively growing
         // the output buffer in readToEnd etc, read into a big enough buffer in one go
         // to make behavior more consistent with normal engines
-        when (val tryResult = reader.read(buf).andThen({ len ->
+        when (val tryResult = reader.read(buf.asMutSlice()).andThen({ len ->
             buf.truncate(len)
             // make sure we got everything
             reader.readToEnd(buf)
         }).mapErr({ ioError ->
             ioError.intoInner().andThen({ inner -> inner.downcast<DecodeError>().ok() }).unwrap()
-        })) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(tryResult.errValue()) }
+        })) {
+            is Result.Ok<*, *> -> tryResult.okValue()
+            is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(tryResult.errValue())
+        }
         if (output.size < buf.len()) {
             return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.OutputSliceTooSmall)
         }
         run { val dstTmp1 = output; val srcTmp1 = buf; for (idxTmp1 in srcTmp1.indices) dstTmp1[idxTmp1] = srcTmp1[idxTmp1] }
-        return Result.Ok<DecodeMetadata, DecodeSliceError>(DecodeMetadata.new(buf.len(), input.mapIndexed { index, item -> Pair(index, item) }.filter({ (offset, byte) -> byte == PAD_BYTE }).map({ (offset, byte) -> offset }).next()))
+        return Result.Ok<DecodeMetadata, DecodeSliceError>(DecodeMetadata.new(buf.len(), input
+            .mapIndexed { index, item -> Pair(index, item) }
+            .filter({ (offset, byte) -> byte == PAD_BYTE })
+            .map({ (offset, byte) -> offset })
+            .next()))
     }
 
     public override fun config(): Config = this.engine.config()
 
     public companion object {
-        public operator fun <E : Engine<Config, DecodeEstimate>, Config, DecodeEstimate> invoke(engine: E, fieldLayout: TypeLayout<E> = UnresolvedTypeLayout()): DecoderReaderEngine<E, Config, DecodeEstimate> = DecoderReaderEngine<E, Config, DecodeEstimate>(engine, fieldLayout)
+        public operator fun <E : Engine<Config, DecodeEstimate>, Config, DecodeEstimate> invoke(engine: E, fieldLayout: TypeLayout<E> = NativeHandleTypeLayout()): DecoderReaderEngine<E, Config, DecodeEstimate> = DecoderReaderEngine<E, Config, DecodeEstimate>(engine, fieldLayout)
 
-        public fun <E : Engine<Config, DecodeEstimate>, Config, DecodeEstimate> fromFieldStorage(fieldStorage: MutPtr, fieldLayout: TypeLayout<E> = UnresolvedTypeLayout()): DecoderReaderEngine<E, Config, DecodeEstimate> = DecoderReaderEngine<E, Config, DecodeEstimate>(fieldStorage, fieldLayout)
+        public fun <E : Engine<Config, DecodeEstimate>, Config, DecodeEstimate> fromFieldStorage(fieldStorage: MutPtr, fieldLayout: TypeLayout<E> = NativeHandleTypeLayout()): DecoderReaderEngine<E, Config, DecodeEstimate> = DecoderReaderEngine<E, Config, DecodeEstimate>(fieldStorage, fieldLayout)
 
-        public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> from(value: E, fieldLayout: TypeLayout<E> = UnresolvedTypeLayout()): DecoderReaderEngine<E, Config, DecodeEstimate> = DecoderReaderEngine(engine = value, fieldLayout = fieldLayout)
+        public fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> from(value: E, fieldLayout: TypeLayout<E> = NativeHandleTypeLayout()): DecoderReaderEngine<E, Config, DecodeEstimate> = DecoderReaderEngine(engine = value, fieldLayout = fieldLayout)
     }
 }
 
@@ -1020,6 +1064,22 @@ public open class DecoderReaderEngineWrapper : EngineWrapper<DecoderReaderEngine
     public override fun <R : Rng> randomAlphabet(rng: R, alphabet: Alphabet): DecoderReaderEngine<GeneralPurpose, GeneralPurposeConfig, GeneralPurposeEstimate> = Companion.randomAlphabet<R>(rng, alphabet)
 
     public companion object {
+        public val TYPE_LAYOUT: StructTypeLayout<DecoderReaderEngineWrapper> =
+            StructTypeLayout(
+                StructLayout.compute(
+                    name = "DecoderReaderEngineWrapper",
+                    fields = emptyList(),
+                    repr = ReprKind.RUST,
+                ),
+                { addr ->
+                    DecoderReaderEngineWrapper()
+                },
+                { addr, value ->
+                },
+            )
+
+        public fun typeLayout(): StructTypeLayout<DecoderReaderEngineWrapper> = TYPE_LAYOUT
+
         public fun standard(): DecoderReaderEngine<GeneralPurpose, GeneralPurposeConfig, GeneralPurposeEstimate> = GeneralPurposeWrapper.standard()
 
         public fun standardUnpadded(): DecoderReaderEngine<GeneralPurpose, GeneralPurposeConfig, GeneralPurposeEstimate> = GeneralPurposeWrapper.standardUnpadded()
@@ -1036,9 +1096,9 @@ public open class DecoderReaderEngineWrapper : EngineWrapper<DecoderReaderEngine
 
 internal fun seededRng(): Rng = SmallRng.fromEntropy()
 
-internal fun allPadModes(): Vec<DecodePaddingMode, Global> = Vec.from(listOf(DecodePaddingMode.Indifferent, DecodePaddingMode.RequireCanonical, DecodePaddingMode.RequireNone))
+internal fun allPadModes(): Vec<DecodePaddingMode, Global> = Vec.from(listOf(DecodePaddingMode.Indifferent, DecodePaddingMode.RequireCanonical, DecodePaddingMode.RequireNone), NativeHandleTypeLayout<DecodePaddingMode>())
 
-internal fun padModesAllowingPadding(): Vec<DecodePaddingMode, Global> = Vec.from(listOf(DecodePaddingMode.Indifferent, DecodePaddingMode.RequireCanonical))
+internal fun padModesAllowingPadding(): Vec<DecodePaddingMode, Global> = Vec.from(listOf(DecodePaddingMode.Indifferent, DecodePaddingMode.RequireCanonical), NativeHandleTypeLayout<DecodePaddingMode>())
 
 internal fun <Config, DecodeEstimate, E : Engine<Config, DecodeEstimate>> assertAllSuffixesOk(engine: E, suffixes: Vec<String, Global>) {
     for (numPrefixQuads in 0 until 256) {

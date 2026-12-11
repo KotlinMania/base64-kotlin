@@ -8,18 +8,22 @@ import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurpose
 import io.github.kotlinmania.base64.engine.generalpurpose.GeneralPurposeConfig
 import io.github.kotlinmania.base64.engine.generalpurpose.PAD
 import io.github.kotlinmania.base64.tests.randomEngine
-import io.github.kotlinmania.rand.Rng
 import io.github.kotlinmania.rand.SeedableRng
-import io.github.kotlinmania.rand.distr.Distribution
-import io.github.kotlinmania.rand.distr.Uniform
+import io.github.kotlinmania.rand.distr.distribution.Distribution
+import io.github.kotlinmania.rand.distr.uniform.Uniform
+import io.github.kotlinmania.rand.rng.Rng
 import io.github.kotlinmania.rand.rngs.SmallRng
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.alloc.vec.new
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
+import io.github.kotlinmania.rustlang.core.mem.ReprKind
+import io.github.kotlinmania.rustlang.core.mem.StructLayout
+import io.github.kotlinmania.rustlang.core.mem.StructTypeLayout
 
 public fun <S : SinkTestHelper> chunkedEncodeMatchesNormalEncodeRandom(sinkTestHelper: S) {
-    val inputBuf: Vec<UByte, Global> = Vec.new()
+    val inputBuf: Vec<UByte, Global> = Vec.new<UByte>(PrimitiveLayouts.U8)
     val outputBuf = RustAllocString.new()
     val rng = SmallRng.fromEntropy()
     val inputLenRange = Uniform.new(1, 10000)
@@ -31,7 +35,7 @@ public fun <S : SinkTestHelper> chunkedEncodeMatchesNormalEncodeRandom(sinkTestH
             inputBuf.push(rng.gen())
         }
         val engine = randomEngine(rng)
-        val chunkEncodedString = sinkTestHelper.encodeToString(engine, inputBuf)
+        val chunkEncodedString = sinkTestHelper.encodeToString(engine, inputBuf.asSlice())
         engine.encodeString(inputBuf, outputBuf)
         check(outputBuf == chunkEncodedString)
     }
@@ -60,7 +64,23 @@ public open class StringSinkTestHelper : SinkTestHelper {
         return s
     }
 
-    public companion object
+    public companion object {
+        public val TYPE_LAYOUT: StructTypeLayout<StringSinkTestHelper> =
+            StructTypeLayout(
+                StructLayout.compute(
+                    name = "StringSinkTestHelper",
+                    fields = emptyList(),
+                    repr = ReprKind.RUST,
+                ),
+                { addr ->
+                    StringSinkTestHelper()
+                },
+                { addr, value ->
+                },
+            )
+
+        public fun typeLayout(): StructTypeLayout<StringSinkTestHelper> = TYPE_LAYOUT
+    }
 }
 
 public class ChunkedEncoderInlineTests {

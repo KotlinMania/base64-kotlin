@@ -207,7 +207,7 @@ public interface Engine<out Config, DecodeEstimate> where Config : io.github.kot
             val estimate = engine.internalDecodedLenEstimate(inputBytes.size)
             val buffer = Vec.fromElem(0, estimate.decodedLenEstimate())
             val bytesWritten =
-                when (val tryResult = engine.internalDecode(inputBytes, buffer, estimate).mapErr({ e -> when (e) {
+                when (val tryResult = engine.internalDecode(inputBytes, buffer.asMutSlice(), estimate).mapErr({ e -> when (e) {
                     is DecodeSliceError.DecodeError -> {
                         val (e1) = e
                         e1
@@ -215,7 +215,7 @@ public interface Engine<out Config, DecodeEstimate> where Config : io.github.kot
                     DecodeSliceError.OutputSliceTooSmall -> {
                         error("Vec is sized conservatively")
                     }
-                } })) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Vec<UByte, Global>, DecodeError>(tryResult.errValue()) }.decodedLen
+                } })) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Vec<UByte, Global>, DecodeError>(tryResult.errValue()) }.decodedLen
             buffer.truncate(bytesWritten)
             return Result.Ok<Vec<UByte, Global>, DecodeError>(buffer)
         }
@@ -266,7 +266,7 @@ public interface Engine<out Config, DecodeEstimate> where Config : io.github.kot
                     DecodeSliceError.OutputSliceTooSmall -> {
                         error("Vec is sized conservatively")
                     }
-                } })) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Unit, DecodeError>(tryResult.errValue()) }.decodedLen
+                } })) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Unit, DecodeError>(tryResult.errValue()) }.decodedLen
             buffer1.truncate(startingOutputLen + bytesWritten)
             return Result.Ok<Unit, DecodeError>(Unit)
         }
@@ -365,10 +365,12 @@ public sealed class DecodePaddingMode {
      * Canonical padding is allowed, but any fewer padding bytes than that is also allowed.
      */
     public data object Indifferent : DecodePaddingMode()
+
     /**
      * Padding must be canonical (0, 1, or 2 `=` as needed to produce a 4 byte suffix).
      */
     public data object RequireCanonical : DecodePaddingMode()
+
     /**
      * Padding must be absent -- for when you want predictable padding, without any wasted bytes.
      */
@@ -378,9 +380,9 @@ public sealed class DecodePaddingMode {
 
     private fun kmDiscriminant(): Int =
         when (this) {
-        Indifferent -> 0
-        RequireCanonical -> 1
-        RequireNone -> 2
+            Indifferent -> 0
+            RequireCanonical -> 1
+            RequireNone -> 2
         }
 
     public fun toByte(): Byte = kmDiscriminant().toByte()

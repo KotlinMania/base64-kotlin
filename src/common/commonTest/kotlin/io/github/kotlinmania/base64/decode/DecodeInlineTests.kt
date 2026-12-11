@@ -6,16 +6,17 @@ import io.github.kotlinmania.base64.engine.generalpurpose.NO_PAD
 import io.github.kotlinmania.base64.engine.generalpurpose.STANDARD
 import io.github.kotlinmania.base64.tests.assertEncodeSanity
 import io.github.kotlinmania.base64.tests.randomEngine
-import io.github.kotlinmania.rand.Rng
 import io.github.kotlinmania.rand.SeedableRng
-import io.github.kotlinmania.rand.distr.Distribution
-import io.github.kotlinmania.rand.distr.Uniform
+import io.github.kotlinmania.rand.distr.distribution.Distribution
+import io.github.kotlinmania.rand.distr.uniform.Uniform
+import io.github.kotlinmania.rand.rng.Rng
 import io.github.kotlinmania.rand.rngs.SmallRng
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.alloc.vec.new
 import io.github.kotlinmania.rustlang.core.clone.clone
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.slice.copyFromSlice
 import io.github.kotlinmania.rustlang.core.slice.len
 import io.github.kotlinmania.rustlang.core.str.len
@@ -24,7 +25,7 @@ internal fun doDecodeSliceDoesntClobberExistingPrefixOrSuffix(callDecode: (Gener
     val origData = Vec.new()
     val encodedData = RustAllocString.new()
     val decodeBuf = Vec.new()
-    val decodeBufCopy: Vec<UByte, Global> = Vec.new()
+    val decodeBufCopy: Vec<UByte, Global> = Vec.new<UByte>(PrimitiveLayouts.U8)
     val inputLenRange = Uniform.new(0, 1000)
     val rng = SmallRng.fromEntropy()
     for (unused in 0 until 10000) {

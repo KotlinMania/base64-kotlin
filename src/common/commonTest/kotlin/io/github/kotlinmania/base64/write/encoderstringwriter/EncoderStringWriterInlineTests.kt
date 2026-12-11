@@ -2,8 +2,8 @@
 package io.github.kotlinmania.base64.write.encoderstringwriter
 
 import io.github.kotlinmania.base64.tests.randomEngine
-import io.github.kotlinmania.rand.Rng
-import io.github.kotlinmania.rand.rngs.threadRng
+import io.github.kotlinmania.rand.rng.Rng
+import io.github.kotlinmania.rand.threadRng
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.alloc.vec.new

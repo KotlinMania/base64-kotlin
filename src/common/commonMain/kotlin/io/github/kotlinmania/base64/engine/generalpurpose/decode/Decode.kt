@@ -11,6 +11,11 @@ import io.github.kotlinmania.base64.engine.DecodeMetadata
 import io.github.kotlinmania.base64.engine.DecodePaddingMode
 import io.github.kotlinmania.base64.engine.generalpurpose.INVALID_VALUE
 import io.github.kotlinmania.base64.engine.generalpurpose.decodesuffix.decodeSuffix
+import io.github.kotlinmania.rustlang.core.mem.FieldSpec
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
+import io.github.kotlinmania.rustlang.core.mem.ReprKind
+import io.github.kotlinmania.rustlang.core.mem.StructLayout
+import io.github.kotlinmania.rustlang.core.mem.StructTypeLayout
 import io.github.kotlinmania.rustlang.core.num.saturatingSub
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.slice.chunksExact
@@ -25,6 +30,30 @@ public open class GeneralPurposeEstimate(
     public override fun decodedLenEstimate(): Int = this.conservativeDecodedLen
 
     public companion object {
+        public val TYPE_LAYOUT: StructTypeLayout<GeneralPurposeEstimate> =
+            StructTypeLayout(
+                StructLayout.compute(
+                    name = "GeneralPurposeEstimate",
+                    fields = listOf(
+                        FieldSpec("rem", 4L, 4L),
+                        FieldSpec("conservativeDecodedLen", 4L, 4L),
+                    ),
+                    repr = ReprKind.RUST,
+                ),
+                { addr ->
+                    GeneralPurposeEstimate(
+                        (PrimitiveLayouts.USIZE32).readNative(addr),
+                        (PrimitiveLayouts.USIZE32).readNative(addr + 4L),
+                    )
+                },
+                { addr, value ->
+                    (PrimitiveLayouts.USIZE32).writeNative(addr, value.rem)
+                    (PrimitiveLayouts.USIZE32).writeNative(addr + 4L, value.conservativeDecodedLen)
+                },
+            )
+
+        public fun typeLayout(): StructTypeLayout<GeneralPurposeEstimate> = TYPE_LAYOUT
+
         public fun new(encodedLen: Int): GeneralPurposeEstimate {
             val rem = encodedLen % 4
             return GeneralPurposeEstimate(rem = rem, conservativeDecodedLen = (encodedLen / 4 + (if (rem > 0) 1 else 0)) * 3)
@@ -43,17 +72,29 @@ public open class GeneralPurposeEstimate(
 public fun decodeHelper(input: List<UByte>, estimate: GeneralPurposeEstimate, output: MutableList<UByte>, decodeTable: UByteArray, decodeAllowTrailingBits: Boolean, paddingMode: DecodePaddingMode): Result<DecodeMetadata, DecodeSliceError> {
     val UNROLLED_INPUT_CHUNK_SIZE: Int = 32
     val UNROLLED_OUTPUT_CHUNK_SIZE: Int = UNROLLED_INPUT_CHUNK_SIZE / 4 * 3
-    val inputCompleteNonterminalQuadsLen = when (val tryResult = completeQuadsLen(input, estimate.rem, output.size, decodeTable)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(tryResult.errValue()) }
+    val inputCompleteNonterminalQuadsLen = when (val tryResult = completeQuadsLen(input, estimate.rem, output.size, decodeTable)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(tryResult.errValue()) }
     val inputCompleteQuadsAfterUnrolledChunksLen = inputCompleteNonterminalQuadsLen % UNROLLED_INPUT_CHUNK_SIZE
     val inputUnrolledLoopLen = inputCompleteNonterminalQuadsLen - inputCompleteQuadsAfterUnrolledChunksLen
     // chunks of 32 bytes
     for ((chunkIndex, chunk) in ((input).subList(0, inputUnrolledLoopLen)).chunksExact(UNROLLED_INPUT_CHUNK_SIZE).mapIndexed { index, item -> Pair(index, item) }) {
         val inputIndex = chunkIndex * UNROLLED_INPUT_CHUNK_SIZE
         val chunkOutput = output.subList(chunkIndex * UNROLLED_OUTPUT_CHUNK_SIZE, (chunkIndex + 1) * UNROLLED_OUTPUT_CHUNK_SIZE)
-        when (val tryResult = decodeChunk8(((chunk).subList(0, 8)), inputIndex, decodeTable, chunkOutput.subList(0, 6))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }
-        when (val tryResult = decodeChunk8(((chunk).subList(8, 16)), inputIndex + 8, decodeTable, chunkOutput.subList(6, 12))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }
-        when (val tryResult = decodeChunk8(((chunk).subList(16, 24)), inputIndex + 16, decodeTable, chunkOutput.subList(12, 18))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }
-        when (val tryResult = decodeChunk8(((chunk).subList(24, 32)), inputIndex + 24, decodeTable, chunkOutput.subList(18, 24))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }
+        when (val tryResult = decodeChunk8(((chunk).subList(0, 8)), inputIndex, decodeTable, chunkOutput.subList(0, 6))) {
+            is Result.Ok<*, *> -> tryResult.okValue()
+            is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue()))
+        }
+        when (val tryResult = decodeChunk8(((chunk).subList(8, 16)), inputIndex + 8, decodeTable, chunkOutput.subList(6, 12))) {
+            is Result.Ok<*, *> -> tryResult.okValue()
+            is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue()))
+        }
+        when (val tryResult = decodeChunk8(((chunk).subList(16, 24)), inputIndex + 16, decodeTable, chunkOutput.subList(12, 18))) {
+            is Result.Ok<*, *> -> tryResult.okValue()
+            is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue()))
+        }
+        when (val tryResult = decodeChunk8(((chunk).subList(24, 32)), inputIndex + 24, decodeTable, chunkOutput.subList(18, 24))) {
+            is Result.Ok<*, *> -> tryResult.okValue()
+            is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue()))
+        }
     }
     // remaining quads, except for the last possibly partial one, as it may have padding
     val outputUnrolledLoopLen = inputUnrolledLoopLen / 4 * 3
@@ -62,7 +103,10 @@ public fun decodeHelper(input: List<UByte>, estimate: GeneralPurposeEstimate, ou
         val outputAfterUnroll = output.subList(outputUnrolledLoopLen, outputCompleteQuadLen)
         for ((chunkIndex1, chunk1) in ((input).subList(inputUnrolledLoopLen, inputCompleteNonterminalQuadsLen)).chunksExact(4).mapIndexed { index, item -> Pair(index, item) }) {
             val chunkOutput1 = outputAfterUnroll.subList(chunkIndex1 * 3, chunkIndex1 * 3 + 3)
-            when (val tryResult = decodeChunk4(chunk1, inputUnrolledLoopLen + chunkIndex1 * 4, decodeTable, chunkOutput1)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue())) }
+            when (val tryResult = decodeChunk4(chunk1, inputUnrolledLoopLen + chunkIndex1 * 4, decodeTable, chunkOutput1)) {
+                is Result.Ok<*, *> -> tryResult.okValue()
+                is Result.Err<*, *> -> return Result.Err<DecodeMetadata, DecodeSliceError>(DecodeSliceError.from(tryResult.errValue()))
+            }
         }
     }
     return decodeSuffix(input, inputCompleteNonterminalQuadsLen, output, outputCompleteQuadLen, decodeTable, decodeAllowTrailingBits, paddingMode)

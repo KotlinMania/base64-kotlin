@@ -9,8 +9,8 @@ import io.github.kotlinmania.base64.decode.DecodeSliceError
 import io.github.kotlinmania.base64.engine.Engine
 import io.github.kotlinmania.rustlang.alloc.io.error.new
 import io.github.kotlinmania.rustlang.alloc.io.read.Read
-import io.github.kotlinmania.rustlang.core.cmp.min
-import io.github.kotlinmania.rustlang.core.fmt.DebugStruct
+import io.github.kotlinmania.rustlang.core.fmt.Formatter
+import io.github.kotlinmania.rustlang.core.fmt.builders.debugStructNew
 import io.github.kotlinmania.rustlang.core.io.error.Error
 import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
 import io.github.kotlinmania.rustlang.core.mem.copyWithin
@@ -93,7 +93,19 @@ public open class DecoderReader<E : Engine<Config, DecodeEstimate>, R : Read<R>,
     public var paddingOffset: Int?,
 ) : Read<DecoderReader<E, R, Config, DecodeEstimate>> {
     // exclude b64Buffer as it's uselessly large
-    public open fun fmt(f: StringBuilder): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> = run { DebugStruct(f, "DecoderReader").field("b64_offset", this.b64Offset).field("b64_len", this.b64Len).field("decoded_chunk_buffer", this.decodedChunkBuffer).field("decoded_offset", this.decodedOffset).field("decoded_len", this.decodedLen).field("input_consumed_len", this.inputConsumedLen).field("padding_offset", this.paddingOffset).finish(); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
+    public open fun fmt(f: Formatter): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> =
+        run {
+            debugStructNew(f, "DecoderReader")
+                .field("b64_offset", this.b64Offset)
+                .field("b64_len", this.b64Len)
+                .field("decoded_chunk_buffer", this.decodedChunkBuffer)
+                .field("decoded_offset", this.decodedOffset)
+                .field("decoded_len", this.decodedLen)
+                .field("input_consumed_len", this.inputConsumedLen)
+                .field("padding_offset", this.paddingOffset)
+                .finish()
+            Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit)
+        }
 
     /**
      * Write as much as possible of the decoded buffer into the target buffer.
@@ -103,7 +115,7 @@ public open class DecoderReader<E : Engine<Config, DecodeEstimate>, R : Read<R>,
     public open fun flushDecodedBuf(buf: MutableList<UByte>): Result<Int, Error> {
         check(this.decodedLen > 0)
         check(!buf.isEmpty())
-        val copyLen = min(this.decodedLen, buf.size)
+        val copyLen = minOf(this.decodedLen, buf.size)
         check(copyLen > 0)
         check(copyLen <= this.decodedLen)
         run { val dstTmp0 = buf; val srcTmp0 = ((this.decodedChunkBuffer).sliceArray(this.decodedOffset until this.decodedOffset + copyLen)); for (idxTmp0 in srcTmp0.indices) dstTmp0[idxTmp0] = srcTmp0[idxTmp0] }
@@ -120,7 +132,7 @@ public open class DecoderReader<E : Engine<Config, DecodeEstimate>, R : Read<R>,
      */
     public open fun readFromDelegate(): Result<Int, Error> {
         check(this.b64Offset + this.b64Len < BUF_SIZE)
-        val read = when (val tryResult = run { val subSlice0 = this.b64Buffer.sliceArray(this.b64Offset + this.b64Len until this.b64Buffer.size); try { this.inner.read(subSlice0) } finally { subSlice0.copyInto(this.b64Buffer, destinationOffset = this.b64Offset + this.b64Len) } }) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Int, Error>(tryResult.errValue()) }
+        val read = when (val tryResult = run { val subSlice0 = this.b64Buffer.sliceArray(this.b64Offset + this.b64Len until this.b64Buffer.size); try { this.inner.read(subSlice0) } finally { subSlice0.copyInto(this.b64Buffer, destinationOffset = this.b64Offset + this.b64Len) } }) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Int, Error>(tryResult.errValue()) }
         this.b64Len += read
         check(this.b64Offset + this.b64Len <= BUF_SIZE)
         return Result.Ok<Int, Error>(read)
@@ -179,7 +191,7 @@ public open class DecoderReader<E : Engine<Config, DecodeEstimate>, R : Read<R>,
                 DecodeSliceError.OutputSliceTooSmall -> {
                     error("buf is sized correctly in calling code")
                 }
-            } }).mapErr({ e -> Error.new(ErrorKind.InvalidData, e) })) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Int, Error>(tryResult.errValue()) }
+            } }).mapErr({ e -> Error.new(ErrorKind.InvalidData, e) })) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Int, Error>(tryResult.errValue()) }
         when (val matchVal = this.paddingOffset) {
             null -> {}
             else -> {
@@ -256,7 +268,7 @@ public open class DecoderReader<E : Engine<Config, DecodeEstimate>, R : Read<R>,
                 this.b64Buffer.copyWithin(run { val rStart: Int = this.b64Offset; val rEnd: Int = this.b64Offset + this.b64Len; object : RangeBounds<Int> { override fun startBound(): Bound<Int> = Bound.Included(rStart); override fun endBound(): Bound<Int> = Bound.Excluded(rEnd) } }, 0)
                 this.b64Offset = 0
                 // then fill in more data
-                val read = when (val tryResult = this.readFromDelegate()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Int, Error>(tryResult.errValue()) }
+                val read = when (val tryResult = this.readFromDelegate()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Int, Error>(tryResult.errValue()) }
                 if (read == 0) {
                     // we never read into an empty buf, so 0 => we've hit EOF
                     atEof = true
@@ -283,8 +295,8 @@ public open class DecoderReader<E : Engine<Config, DecodeEstimate>, R : Read<R>,
                 // if we are at eof, could have less than BASE64_CHUNK_SIZE, in which case we have
                 // to assume that these last few tokens are, in fact, valid (i.e. must be 2-4 b64
                 // tokens, not 1, since 1 token can't decode to 1 byte).
-                val toDecode = min(this.b64Len, BASE64_CHUNK_SIZE)
-                val decoded = when (val tryResult = this.decodeToBuf(toDecode, decodedChunk.toMutableList())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Int, Error>(tryResult.errValue()) }
+                val toDecode = minOf(this.b64Len, BASE64_CHUNK_SIZE)
+                val decoded = when (val tryResult = this.decodeToBuf(toDecode, decodedChunk.toMutableList())) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Int, Error>(tryResult.errValue()) }
                 ((decodedChunk).sliceArray(0 until decoded)).copyInto(this.decodedChunkBuffer, destinationOffset = 0)
                 this.decodedOffset = 0
                 this.decodedLen = decoded
@@ -301,7 +313,7 @@ public open class DecoderReader<E : Engine<Config, DecodeEstimate>, R : Read<R>,
                         // only use complete chunks
                         this.b64Len - this.b64Len % 4
                     }
-                val actualDecodeLen = min(b64BytesThatCanDecodeIntoBuf, b64BytesAvailableToDecode)
+                val actualDecodeLen = minOf(b64BytesThatCanDecodeIntoBuf, b64BytesAvailableToDecode)
                 this.decodeToBuf(actualDecodeLen, buf)
             }
         }

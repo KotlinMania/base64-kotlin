@@ -35,3 +35,6 @@ base64-commonMainApi = [
 base64-commonTest = [
   "rand-kotlin",
 ]
+rust-lang-commonMain = [
+  "rust-lang-kotlin",
+]

@@ -29,9 +29,12 @@ public open class GeneralPurpose(
 ) : Engine<GeneralPurposeConfig, GeneralPurposeEstimate> {
     public open fun clone(): GeneralPurpose = GeneralPurpose(encodeTable, decodeTable, config)
 
+    override fun toString(): String = "GeneralPurpose(encodeTable=$encodeTable, decodeTable=$decodeTable, config=$config)"
+
     public override fun internalEncode(input: List<UByte>, output: MutableList<UByte>): Int {
         val BLOCKS_PER_FAST_LOOP: Int = 4
         val LOW_SIX_BITS: ULong = 0x3FuL
+
         // Encode what's left after the fast loop.
         val LOW_SIX_BITS_U8: UByte = 0x3Fu.toUByte()
         var inputIndex: Int = 0
@@ -153,6 +156,8 @@ public open class GeneralPurposeConfig(
     public var decodePaddingMode: DecodePaddingMode,
 ) : Config {
     public open fun clone(): GeneralPurposeConfig = GeneralPurposeConfig(encodePadding, decodeAllowTrailingBits, decodePaddingMode)
+
+    override fun toString(): String = "GeneralPurposeConfig(encodePadding=$encodePadding, decodeAllowTrailingBits=$decodeAllowTrailingBits, decodePaddingMode=$decodePaddingMode)"
 
     /**
      * Create a new config based on `self` with an updated `padding` setting.
