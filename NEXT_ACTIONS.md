@@ -4,16 +4,16 @@ Based on AST analysis, here are the concrete next steps.
 
 ## Summary
 
-- **Files Present:** 12/21 (57.1%)
-- **Function parity:** 107/237 matched (target 305) — 45.1%
-- **Class/type parity:** 22/39 matched (target 52) — 56.4%
-- **Combined symbol parity:** 129/276 matched (target 357) — 46.7%
-- **Average inline-code cosine:** 0.29 (function body across 12 matched files)
-- **Average documentation cosine:** 0.55 (doc text across 12 matched files)
-- **Cheat-zeroed Files:** 0
-- **Critical Issues:** 11 files with <0.60 function similarity
+- **Files Present:** 10/21 (47.6%)
+- **Function parity:** 61/237 matched (target 82) — 25.7%
+- **Class/type parity:** 17/39 matched (target 29) — 43.6%
+- **Combined symbol parity:** 78/276 matched (target 111) — 28.3%
+- **Average inline-code cosine:** 0.16 (function body across 10 matched files)
+- **Average documentation cosine:** 0.90 (doc text across 10 matched files)
+- **Cheat-zeroed Files:** 1
+- **Critical Issues:** 10 files with <0.60 function similarity
 - **Needs Review:** 0 files with 0.60-0.84 function similarity
-- **Excellent:** 1 files with >=0.85 function similarity
+- **Excellent:** 0 files with >=0.85 function similarity
 
 ## Priority 1: Fix Incomplete High-Dependency Files
 
@@ -31,139 +31,117 @@ Every matched file is listed below with function and type symbol parity.
 
 ### 1. chunked_encoder
 
-- **Target:** `base64.ChunkedEncoder`
-- **Similarity:** 0.23
+- **Target:** `chunkedencoder.ChunkedEncoder`
+- **Similarity:** 0.10
 - **Dependents:** 2
-- **Priority Score:** 2041807.6
-- **Functions:** 9/12 matched (target 21)
-- **Missing functions:** `chunked_encode_matches_normal_encode_random`, `chunked_encode_str`, `encode_to_string`
-- **Types:** 5/6 matched (target 7)
-- **Missing types:** `Error`
-- **Tests:** 5/8 matched
+- **Priority Score:** 2101809.0
+- **Functions:** 4/12 matched (target 4)
+- **Missing functions:** `chunked_encode_empty`, `chunked_encode_intermediate_fast_loop`, `chunked_encode_fast_loop`, `chunked_encode_slow_loop_only`, `chunked_encode_matches_normal_encode_random_string_sink`, `chunked_encode_matches_normal_encode_random`, `chunked_encode_str`, `encode_to_string`
+- **Types:** 4/6 matched (target 4)
+- **Missing types:** `SinkTestHelper`, `StringSinkTestHelper`
+- **Tests:** 0/8 matched
 
-### 2. engine.naive
+### 2. decode
 
-- **Target:** `engine.Naive`
-- **Similarity:** 0.19
+- **Target:** `decode.Decode`
+- **Similarity:** 0.20
 - **Dependents:** 0
-- **Priority Score:** 31408.1
-- **Functions:** 8/9 matched (target 11)
-- **Missing functions:** `new`
-- **Types:** 3/5 matched (target 3)
-- **Missing types:** `Config`, `DecodeEstimate`
-
-### 3. write.encoder_string_writer
-
-- **Target:** `write.EncoderStringWriter`
-- **Similarity:** 0.18
-- **Dependents:** 0
-- **Priority Score:** 21408.2
-- **Functions:** 9/11 matched (target 10)
-- **Missing functions:** `consume`, `flush`
-- **Types:** 3/3 matched (target 5)
+- **Priority Score:** 102108.0
+- **Functions:** 9/19 matched (target 11)
+- **Missing functions:** `decode_into_nonempty_vec_doesnt_clobber_existing_prefix`, `decode_slice_doesnt_clobber_existing_prefix_or_suffix`, `decode_slice_unchecked_doesnt_clobber_existing_prefix_or_suffix`, `decode_engine_estimation_works_for_various_lengths`, `decode_slice_output_length_errors`, `do_decode_slice_doesnt_clobber_existing_prefix_or_suffix`, `decode_error`, `decode_slice_error`, `deprecated_fns`, `decoded_len_est`
+- **Types:** 2/2 matched (target 8)
 - **Missing types:** _none_
-- **Tests:** 2/2 matched
+- **Tests:** 0/10 matched
 
-### 4. display
+### 3. encode
 
-- **Target:** `base64.Display`
-- **Similarity:** 0.09
+- **Target:** `encode.Encode`
+- **Similarity:** 0.23
 - **Dependents:** 0
-- **Priority Score:** 21009.1
-- **Functions:** 5/6 matched (target 16)
-- **Missing functions:** `encode_to_string`
-- **Types:** 3/4 matched (target 5)
-- **Missing types:** `Error`
-- **Tests:** 2/3 matched
-
-### 5. decode
-
-- **Target:** `base64.Decode`
-- **Similarity:** 0.31
-- **Dependents:** 0
-- **Priority Score:** 12106.9
-- **Functions:** 18/19 matched (target 111)
-- **Missing functions:** `do_decode_slice_doesnt_clobber_existing_prefix_or_suffix`
-- **Types:** 2/2 matched (target 14)
+- **Priority Score:** 101907.7
+- **Functions:** 8/18 matched
+- **Missing functions:** `encoded_size_correct_standard`, `encoded_size_correct_no_pad`, `encoded_size_overflow`, `encode_engine_string_into_nonempty_buffer_doesnt_clobber_prefix`, `encode_engine_slice_into_nonempty_buffer_doesnt_clobber_suffix`, `encode_to_slice_random_valid_utf8`, `encode_with_padding_random_valid_utf8`, `add_padding_random_valid_utf8`, `assert_encoded_length`, `encode_imap`
+- **Types:** 1/1 matched (target 3)
 - **Missing types:** _none_
-- **Tests:** 9/10 matched
+- **Tests:** 0/10 matched
 
-### 6. encode
-
-- **Target:** `base64.Encode`
-- **Similarity:** 0.39
-- **Dependents:** 0
-- **Priority Score:** 11906.1
-- **Functions:** 17/18 matched (target 48)
-- **Missing functions:** `assert_encoded_length`
-- **Types:** 1/1 matched (target 5)
-- **Missing types:** _none_
-- **Tests:** 9/10 matched
-
-### 7. alphabet
+### 4. alphabet
 
 - **Target:** `alphabet.Alphabet`
-- **Similarity:** 0.29
+- **Similarity:** 0.13
 - **Dependents:** 0
-- **Priority Score:** 11607.1
-- **Functions:** 13/13 matched (target 40)
-- **Missing functions:** _none_
-- **Types:** 2/3 matched (target 8)
+- **Priority Score:** 91608.7
+- **Functions:** 5/13 matched (target 7)
+- **Missing functions:** `detects_duplicate_start`, `detects_duplicate_end`, `detects_duplicate_middle`, `detects_length`, `detects_padding`, `detects_unprintable`, `same_as_unchecked`, `str_same_as_input`
+- **Types:** 2/3 matched (target 6)
 - **Missing types:** `Error`
-- **Tests:** 8/8 matched
+- **Tests:** 0/8 matched
+
+### 5. display
+
+- **Target:** `display.Display`
+- **Similarity:** 0.15
+- **Dependents:** 0
+- **Priority Score:** 51008.5
+- **Functions:** 3/6 matched (target 4)
+- **Missing functions:** `basic_display`, `display_encode_matches_normal_encode`, `encode_to_string`
+- **Types:** 2/4 matched (target 2)
+- **Missing types:** `Error`, `DisplaySinkTestHelper`
+- **Tests:** 0/3 matched
+
+### 6. general_purpose.decode
+
+- **Target:** `engine.generalpurpose.decode.Decode`
+- **Similarity:** 0.19
+- **Dependents:** 0
+- **Priority Score:** 41108.1
+- **Functions:** 6/10 matched (target 6)
+- **Missing functions:** `decode_chunk_8_writes_only_6_bytes`, `decode_chunk_4_writes_only_3_bytes`, `estimate_short_lengths`, `estimate_via_u128_inflation`
+- **Types:** 1/1 matched
+- **Missing types:** _none_
+- **Tests:** 0/4 matched
+
+### 7. write.encoder_string_writer
+
+- **Target:** `encoderstringwriter.EncoderStringWriter`
+- **Similarity:** 0.21
+- **Dependents:** 0
+- **Priority Score:** 31407.9
+- **Functions:** 8/11 matched
+- **Missing functions:** `consume`, `every_possible_split_of_input`, `incremental_writes`
+- **Types:** 3/3 matched
+- **Missing types:** _none_
+- **Tests:** 0/2 matched
 
 ### 8. write.encoder
 
-- **Target:** `write.EncoderWriter`
-- **Similarity:** 0.15
+- **Target:** `encoder.Encoder`
+- **Similarity:** 0.17
 - **Dependents:** 0
-- **Priority Score:** 1108.5
-- **Functions:** 10/10 matched (target 25)
+- **Priority Score:** 1108.3
+- **Functions:** 10/10 matched (target 11)
 - **Missing functions:** _none_
-- **Types:** 1/1 matched (target 2)
+- **Types:** 1/1 matched
 - **Missing types:** _none_
 
-### 9. general_purpose.decode
+### 9. read.decoder
 
-- **Target:** `generalpurpose.Decode`
-- **Similarity:** 0.16
+- **Target:** `decoder.Decoder`
+- **Similarity:** 0.23
 - **Dependents:** 0
-- **Priority Score:** 1108.4
-- **Functions:** 10/10 matched (target 13)
-- **Missing functions:** _none_
-- **Types:** 1/1 matched (target 2)
-- **Missing types:** _none_
-- **Tests:** 4/4 matched
-
-### 10. read.decoder
-
-- **Target:** `read.DecoderReader`
-- **Similarity:** 0.15
-- **Dependents:** 0
-- **Priority Score:** 808.5
+- **Priority Score:** 807.7
 - **Functions:** 7/7 matched (target 9)
 - **Missing functions:** _none_
 - **Types:** 1/1 matched
 - **Missing types:** _none_
 
-### 11. general_purpose.decode_suffix
+### 10. general_purpose.decode_suffix
 
-- **Target:** `generalpurpose.DecodeSuffix`
-- **Similarity:** 0.32
+- **Target:** `decodesuffix.DecodeSuffix [ZERO]`
+- **Similarity:** 0.00
 - **Dependents:** 0
-- **Priority Score:** 106.8
+- **Priority Score:** 110.0
 - **Functions:** 1/1 matched
-- **Missing functions:** _none_
-- **Types:** 0/0 matched
-- **Missing types:** _none_
-
-### 12. prelude
-
-- **Target:** `prelude.Prelude`
-- **Similarity:** 1.00
-- **Dependents:** 0
-- **Priority Score:** 0.0
-- **Functions:** 0/0 matched
 - **Missing functions:** _none_
 - **Types:** 0/0 matched
 - **Missing types:** _none_
